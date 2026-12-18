@@ -1,0 +1,49 @@
+# SkyCapital.app mod
+
+A small, read-only [Fabric](https://fabricmc.net/) mod for Minecraft 26.2 that tracks your
+Hypixel SkyBlock **Bazaar flips** on [skycapital.app](https://skycapital.app).
+
+Hypixel's API doesn't show anyone's own Bazaar orders, so the only record of your trades is
+the `[Bazaar]` notices Hypixel sends to your chat. This mod reads those notices and sends
+them to your SkyCapital account, where they're matched into flips (buy price, sell price,
+profit after tax).
+
+## What it does
+- While you're on `*.hypixel.net`, it reads Hypixel's own system messages (never player chat,
+  party, guild or DMs).
+- It keeps only lines that start with `[Bazaar] ` and describe a trade: order set up, filled,
+  claimed, instant buy or sell, cancelled. Progress and error notices are dropped.
+- It sends those lines in small batches to `https://api.skycapital.app` with your device token.
+  If you're offline, they wait in `config/skycapital/pending.json`.
+- **Past trades:** after you link, it looks in your game's `logs` folder for older `[Bazaar]`
+  lines and asks once whether to import them. Only those lines are sent.
+
+## What it never does
+Click, claim, relist, buy, sell, open menus, or send anything to the game server.
+Automating Hypixel menus is against Hypixel's rules, and this mod doesn't do it.
+
+## Commands
+| Command | What it does |
+| --- | --- |
+| `/skycapital link <code>` | Link to your account. Get the code on skycapital.app under Settings. |
+| `/skycapital status` | Shows whether you're linked and how many trades are waiting. |
+| `/skycapital import` | Finds past trades in your logs and asks to import them. Safe to run again. |
+| `/skycapital pause` / `resume` | Stop or restart sending. Trades are kept while paused. |
+| `/skycapital unlink` | Forget the link on this computer. |
+
+## Install
+Needs Fabric Loader and Fabric API for Minecraft 26.2. Put the `.jar` in your profile's
+`mods` folder (in the Modrinth app: your profile's ⋯ menu, then Open folder).
+
+## Build
+Needs JDK 25. `./gradlew build` makes `build/libs/skycapital-<version>.jar`. CI builds it on
+every push.
+
+The line formats are parsed on SkyCapital's server, so if Hypixel changes their wording it's
+fixed there without a new mod release.
+
+## Free
+The mod is free and works the same for everyone. What SkyCapital's paid plans add is on the
+website (full flip history and stats).
+
+Not affiliated with or endorsed by Hypixel or Mojang.

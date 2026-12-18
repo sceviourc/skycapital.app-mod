@@ -1,0 +1,45 @@
+package app.skycapital.mod;
+
+import java.util.regex.Pattern;
+
+/**
+ * Decides which chat messages leave the player's computer. Only Hypixel's own
+ * Bazaar notices qualify: they start with "[Bazaar] ". Everything else (player
+ * chat, party, guild, DMs) is dropped here and never sent. The website does the
+ * real parsing (packages/shared/src/bazaarLog.ts), so the formats live in one place.
+ */
+public final class BazaarLines {
+    private static final Pattern COLOUR = Pattern.compile("§.");
+    private static final Pattern SPACES = Pattern.compile("\\s+");
+    /** Progress and error notices that carry no trade. */
+    private static final String[] NOISE = {
+        "Submitting ", "Executing ", "Claiming ", "Cancelling ", "Putting goods",
+        "Couldn't find any buyers", "Seems like a volatile market", "The Buy Orders for this item changed",
+        "The Sell Offers for this item changed", "No items could be matched", "You cannot afford",
+        "You don't have enough inventory space",
+    };
+
+    private BazaarLines() {}
+
+    /** The tidied line if it should be sent, otherwise null. */
+    public static String tradeLine(String message) {
+        if (message == null) return null;
+        String clean = SPACES.matcher(COLOUR.matcher(message).replaceAll("")).replaceAll(" ").trim();
+        if (!clean.startsWith("[Bazaar] ")) return null;
+        String body = clean.substring("[Bazaar] ".length());
+        for (String noise : NOISE) {
+            if (body.startsWith(noise)) return null;
+        }
+        return clean;
+    }
+
+    /** True for Hypixel's servers (mc.hypixel.net, alpha.hypixel.net, ...). */
+    public static boolean isHypixel(String serverAddress) {
+        if (serverAddress == null) return false;
+        String host = serverAddress.toLowerCase().trim();
+        int colon = host.indexOf(':');
+        if (colon >= 0) host = host.substring(0, colon);
+        if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
+        return host.equals("hypixel.net") || host.endsWith(".hypixel.net");
+    }
+}

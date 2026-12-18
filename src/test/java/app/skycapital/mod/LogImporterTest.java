@@ -1,0 +1,51 @@
+package app.skycapital.mod;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class LogImporterTest {
+    private static final ZoneId UTC = ZoneOffset.UTC;
+
+    @Test
+    void keepsOnlyBazaarTradesWithTheirTimes() {
+        List<Uploader.Event> events = LogImporter.parse(List.of(
+            "[04:47:31] [Render thread/INFO]: [CHAT] [Bazaar] Bought 1x Booster Cookie for 12,594,998 coins!",
+            "[04:47:40] [Render thread/INFO]: [CHAT] Guild > Someone: [Bazaar] Sold 5x Coal for 3 coins!",
+            "[04:48:00] [Render thread/INFO]: [CHAT] [Bazaar] Submitting buy order...",
+            "[04:48:02] [Render thread/INFO]: [System] [CHAT] §6[Bazaar] §eSold §a1§7x §aSweep Booster §efor §622,213 coins§e!",
+            "[04:48:03] [Render thread/WARN]: Something unrelated"
+        ), LocalDate.of(2026, 7, 4), UTC);
+        assertEquals(2, events.size());
+        assertEquals("[Bazaar] Bought 1x Booster Cookie for 12,594,998 coins!", events.get(0).line());
+        assertEquals(LocalDate.of(2026, 7, 4).atTime(4, 47, 31).toInstant(ZoneOffset.UTC).toEpochMilli(), events.get(0).at());
+        assertEquals("[Bazaar] Sold 1x Sweep Booster for 22,213 coins!", events.get(1).line());
+        assertEquals("import", events.get(1).source());
+    }
+
+    @Test
+    void movesToTheNextDayAfterMidnight() {
+        List<String> lines = List.of(
+            "[23:59:58] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins!",
+            "[00:00:05] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins!");
+        List<Uploader.Event> events = LogImporter.parse(lines, LocalDate.of(2026, 7, 4), UTC);
+        assertEquals(LocalDate.of(2026, 7, 5).atStartOfDay().plusSeconds(5).toInstant(ZoneOffset.UTC).toEpochMilli(), events.get(1).at());
+        assertEquals(1, LogImporter.midnights(lines));
+    }
+
+    @Test
+    void countsRepeatsInTheSameSecond() {
+        List<Uploader.Event> events = LogImporter.parse(List.of(
+            "[08:02:16] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins!",
+            "[08:02:16] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins!",
+            "[08:02:17] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins!"
+        ), LocalDate.of(2026, 7, 4), UTC);
+        assertEquals(0, events.get(0).n());
+        assertEquals(1, events.get(1).n());
+        assertEquals(0, events.get(2).n());
+    }
+}

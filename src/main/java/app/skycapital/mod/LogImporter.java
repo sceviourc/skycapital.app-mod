@@ -1,0 +1,126 @@
+package app.skycapital.mod;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
+
+/**
+ * Finds the player's past Bazaar trades in Minecraft's own log files
+ * (logs/latest.log and the dated .log.gz archives), so flips from before the
+ * mod was installed can be imported once. Only "[Bazaar] " trade lines are kept
+ * (same filter as live tracking); nothing else in the logs leaves the computer.
+ */
+public final class LogImporter {
+    /** "[04:47:31] [Render thread/INFO]: [CHAT] [Bazaar] Bought 1x ..." (some setups add "[System] "). */
+    private static final Pattern LOG_LINE =
+        Pattern.compile("^\\[(\\d{2}):(\\d{2}):(\\d{2})\\] \\[[^\\]]*\\]: (?:\\[System\\] )?\\[CHAT\\] (.*)$");
+    /** Archived logs are named by the day they cover: 2026-07-04-1.log.gz. */
+    private static final Pattern ARCHIVE_NAME = Pattern.compile("^(\\d{4}-\\d{2}-\\d{2})-\\d+\\.log\\.gz$");
+
+    private LogImporter() {}
+
+    /**
+     * Trade lines from one log file. {@code day} is the date of the file's first
+     * line; when the clock goes backwards (past midnight) the day moves on.
+     */
+    static List<Uploader.Event> parse(Iterable<String> lines, LocalDate day, ZoneId zone) {
+        List<Uploader.Event> out = new ArrayList<>();
+        Map<String, Integer> repeats = new HashMap<>();
+        long repeatAt = Long.MIN_VALUE;
+        int prev = -1;
+        for (String raw : lines) {
+            Matcher m = LOG_LINE.matcher(raw);
+            if (!m.matches()) continue;
+            int secs = Integer.parseInt(m.group(1)) * 3600 + Integer.parseInt(m.group(2)) * 60 + Integer.parseInt(m.group(3));
+            if (prev >= 0 && secs < prev) day = day.plusDays(1);
+            prev = secs;
+            String line = BazaarLines.tradeLine(m.group(4));
+            if (line == null) continue;
+            long at = day.atStartOfDay(zone).plusSeconds(secs).toInstant().toEpochMilli();
+            if (at != repeatAt) {
+                repeatAt = at;
+                repeats.clear();
+            }
+            int n = repeats.merge(line, 1, Integer::sum) - 1;
+            out.add(new Uploader.Event(line, at, null, n, "import"));
+        }
+        return out;
+    }
+
+    /** How many times the clock goes backwards in these lines (midnights crossed). */
+    static int midnights(Iterable<String> lines) {
+        int count = 0;
+        int prev = -1;
+        for (String raw : lines) {
+            Matcher m = LOG_LINE.matcher(raw);
+            if (!m.matches()) continue;
+            int secs = Integer.parseInt(m.group(1)) * 3600 + Integer.parseInt(m.group(2)) * 60 + Integer.parseInt(m.group(3));
+            if (prev >= 0 && secs < prev) count++;
+            prev = secs;
+        }
+        return count;
+    }
+
+    /**
+     * Every past trade in {@code logsDir} from before {@code beforeMs} (when the
+     * mod started tracking live, so nothing is counted twice), oldest first.
+     */
+    public static List<Uploader.Event> scan(Path logsDir, long beforeMs) {
+        ZoneId zone = ZoneId.systemDefault();
+        List<Uploader.Event> all = new ArrayList<>();
+        if (!Files.isDirectory(logsDir)) return all;
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(logsDir)) {
+            for (Path file : files) {
+                String name = file.getFileName().toString();
+                try {
+                    Matcher archive = ARCHIVE_NAME.matcher(name);
+                    if (archive.matches()) {
+                        all.addAll(parse(readLines(file, true), LocalDate.parse(archive.group(1)), zone));
+                    } else if (name.equals("latest.log")) {
+                        // latest.log is still being written: it ends today, so count back the midnights it crossed.
+                        List<String> lines = readLines(file, false);
+                        LocalDate end = LocalDate.ofInstant(Instant.ofEpochMilli(Files.getLastModifiedTime(file).toMillis()), zone);
+                        all.addAll(parse(lines, end.minusDays(midnights(lines)), zone));
+                    }
+                } catch (IOException | RuntimeException e) {
+                    SkyCapitalMod.LOG.warn("SkyCapital: skipped unreadable log {}", name, e);
+                }
+            }
+        } catch (IOException e) {
+            SkyCapitalMod.LOG.warn("SkyCapital: couldn't list the logs folder", e);
+        }
+        all.removeIf(e -> e.at() >= beforeMs);
+        all.sort(Comparator.comparingLong(Uploader.Event::at));
+        return all;
+    }
+
+    private static List<String> readLines(Path file, boolean gzip) throws IOException {
+        // Only lines that mention [Bazaar] (or carry a timestamp for midnight counting) matter, but the
+        // clock check needs every timestamped line, so keep those and drop the rest early.
+        List<String> lines = new ArrayList<>();
+        try (InputStream in = gzip ? new GZIPInputStream(Files.newInputStream(file)) : Files.newInputStream(file);
+             BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.startsWith("[")) lines.add(line);
+            }
+        }
+        return lines;
+    }
+}

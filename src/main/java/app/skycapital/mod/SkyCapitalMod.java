@@ -1,0 +1,261 @@
+package app.skycapital.mod;
+
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * SkyCapital.app companion mod. Read-only by design: it listens to Hypixel's
+ * "[Bazaar] ..." notices and sends them to the player's SkyCapital account. It
+ * never clicks, claims, relists or sends anything to the game server.
+ */
+public final class SkyCapitalMod implements ClientModInitializer {
+    public static final String MOD_ID = "skycapital";
+    public static final Logger LOG = LoggerFactory.getLogger("SkyCapital");
+    private static final int FLUSH_EVERY_TICKS = 20 * 10;
+
+    private ModConfig config;
+    private Uploader uploader;
+    private int ticks;
+    private long repeatSecond = -1;
+    private final java.util.Map<String, Integer> repeats = new java.util.HashMap<>();
+    /** Past trades found by the last scan, waiting for the player's yes. */
+    private List<Uploader.Event> foundPast = null;
+    private boolean importing = false;
+
+    @Override
+    public void onInitializeClient() {
+        Path dir = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID);
+        String version = FabricLoader.getInstance().getModContainer(MOD_ID)
+            .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("dev");
+        config = ModConfig.load(dir);
+        uploader = new Uploader(config, dir, version);
+        uploader.onUnlinked(msg -> Minecraft.getInstance().execute(() -> tell(msg, ChatFormatting.RED)));
+
+        // GAME = server/system messages only. Player chat arrives on a different event and is never read.
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (overlay || !onHypixel()) return;
+            String line = BazaarLines.tradeLine(message.getString());
+            if (line == null) return;
+            UUID player = Minecraft.getInstance().getUser().getProfileId();
+            long now = System.currentTimeMillis();
+            if (now / 1000 != repeatSecond) {
+                repeatSecond = now / 1000;
+                repeats.clear();
+            }
+            int n = repeats.merge(line, 1, Integer::sum) - 1;
+            uploader.add(new Uploader.Event(line, now, player == null ? null : player.toString(), n));
+        });
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (++ticks % FLUSH_EVERY_TICKS == 0) uploader.flush();
+        });
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> uploader.flush());
+
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
+            literal("skycapital")
+                .executes(this::help)
+                .then(literal("link").then(argument("code", StringArgumentType.word()).executes(this::link)))
+                .then(literal("status").executes(this::status))
+                .then(literal("pause").executes(ctx -> setPaused(ctx, true)))
+                .then(literal("resume").executes(ctx -> setPaused(ctx, false)))
+                .then(literal("unlink").executes(this::unlink))
+                .then(literal("import")
+                    .executes(ctx -> { offerImport(true); return 1; })
+                    .then(literal("confirm").executes(this::confirmImport))
+                    .then(literal("skip").executes(this::skipImport)))
+        ));
+    }
+
+    private static boolean onHypixel() {
+        ServerData server = Minecraft.getInstance().getCurrentServer();
+        return server != null && BazaarLines.isHypixel(server.ip);
+    }
+
+    private static void tell(String text, ChatFormatting colour) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        mc.player.sendSystemMessage(prefix().append(Component.literal(text).withStyle(colour)));
+    }
+
+    private static MutableComponent prefix() {
+        return Component.literal("[SkyCapital] ").withStyle(ChatFormatting.GOLD);
+    }
+
+    private static MutableComponent button(String label, String command, ChatFormatting colour) {
+        return Component.literal("[" + label + "]")
+            .withStyle(style -> style.withColor(colour).withBold(true).withClickEvent(new ClickEvent.RunCommand(command)));
+    }
+
+    private int help(CommandContext<FabricClientCommandSource> ctx) {
+        tell("Tracks your Bazaar flips on skycapital.app. Read-only: it never clicks or trades for you.", ChatFormatting.GRAY);
+        tell("/skycapital link <code>  ·  status  ·  import  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
+        return 1;
+    }
+
+    private int link(CommandContext<FabricClientCommandSource> ctx) {
+        String code = StringArgumentType.getString(ctx, "code").trim();
+        Minecraft mc = Minecraft.getInstance();
+        JsonObject body = new JsonObject();
+        body.addProperty("code", code);
+        UUID uuid = mc.getUser().getProfileId();
+        body.addProperty("mcUuid", uuid == null ? null : uuid.toString());
+        body.addProperty("mcName", mc.getUser().getName());
+        tell("Linking...", ChatFormatting.GRAY);
+        uploader.post("/mod/link", body, null).whenComplete((res, err) -> mc.execute(() -> {
+            if (err != null) {
+                tell("Couldn't reach SkyCapital. Try again in a minute.", ChatFormatting.RED);
+                return;
+            }
+            if (res.statusCode() != 200) {
+                tell("That code didn't work. Get a new one on skycapital.app (Settings > Mod).", ChatFormatting.RED);
+                return;
+            }
+            try {
+                JsonObject json = JsonParser.parseString(res.body()).getAsJsonObject();
+                config.token = json.get("token").getAsString();
+                config.linkedTo = json.has("account") && !json.get("account").isJsonNull() ? json.get("account").getAsString() : null;
+                config.paused = false;
+                config.save();
+                tell("Linked" + (config.linkedTo != null ? " to " + config.linkedTo : "") + ". Your Bazaar trades will show on SkyCapital.", ChatFormatting.GREEN);
+                uploader.flush();
+                if (!config.importAsked) offerImport(false);
+            } catch (RuntimeException e) {
+                LOG.warn("SkyCapital: bad link response", e);
+                tell("Something went wrong linking. Try again.", ChatFormatting.RED);
+            }
+        }));
+        return 1;
+    }
+
+    private int status(CommandContext<FabricClientCommandSource> ctx) {
+        if (!config.linked()) {
+            tell("Not linked. Get a code on skycapital.app (Settings > Mod), then /skycapital link <code>.", ChatFormatting.YELLOW);
+        } else {
+            tell("Linked" + (config.linkedTo != null ? " to " + config.linkedTo : "") + (config.paused ? ", paused" : "")
+                + ". " + uploader.pendingCount() + " trade(s) waiting to send.", ChatFormatting.GREEN);
+        }
+        return 1;
+    }
+
+    private int setPaused(CommandContext<FabricClientCommandSource> ctx, boolean paused) {
+        config.paused = paused;
+        config.save();
+        tell(paused ? "Paused. Trades are kept on your computer until you resume." : "Resumed.", ChatFormatting.GRAY);
+        if (!paused) uploader.flush();
+        return 1;
+    }
+
+    /**
+     * Looks through the game's logs folder for Bazaar trades from before the mod
+     * was installed and asks once whether to send them. {@code asked} = the
+     * player typed /skycapital import (so "none found" is worth saying).
+     */
+    private void offerImport(boolean asked) {
+        if (!config.linked()) {
+            tell("Link first: /skycapital link <code>.", ChatFormatting.YELLOW);
+            return;
+        }
+        if (importing) {
+            tell("Already importing your past trades.", ChatFormatting.GRAY);
+            return;
+        }
+        Path logs = FabricLoader.getInstance().getGameDir().resolve("logs");
+        long before = config.trackingSince;
+        Minecraft mc = Minecraft.getInstance();
+        CompletableFuture.supplyAsync(() -> LogImporter.scan(logs, before)).whenComplete((found, err) -> mc.execute(() -> {
+            if (err != null || found == null) {
+                LOG.warn("SkyCapital: log scan failed", err);
+                if (asked) tell("Couldn't read your logs folder.", ChatFormatting.RED);
+                return;
+            }
+            if (found.isEmpty()) {
+                config.importAsked = true;
+                config.save();
+                if (asked) tell("No past Bazaar trades found in your logs.", ChatFormatting.GRAY);
+                return;
+            }
+            foundPast = found;
+            String since = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)
+                .format(Instant.ofEpochMilli(found.get(0).at()).atZone(ZoneId.systemDefault()));
+            if (mc.player == null) return;
+            mc.player.sendSystemMessage(prefix().append(Component.literal(
+                "Found " + found.size() + " past Bazaar trades in your game logs (since " + since + "). Import them? ")
+                .withStyle(ChatFormatting.WHITE)));
+            mc.player.sendSystemMessage(prefix()
+                .append(button("Import", "/skycapital import confirm", ChatFormatting.GREEN))
+                .append(Component.literal("  "))
+                .append(button("Not now", "/skycapital import skip", ChatFormatting.GRAY))
+                .append(Component.literal("  Only [Bazaar] lines are sent. You can do this later with /skycapital import.")
+                    .withStyle(ChatFormatting.DARK_GRAY)));
+        }));
+    }
+
+    private int confirmImport(CommandContext<FabricClientCommandSource> ctx) {
+        if (foundPast == null) {
+            offerImport(true);
+            return 1;
+        }
+        if (importing) return 1;
+        importing = true;
+        List<Uploader.Event> events = foundPast;
+        foundPast = null;
+        config.importAsked = true;
+        config.save();
+        tell("Importing " + events.size() + " past trades...", ChatFormatting.GRAY);
+        Minecraft mc = Minecraft.getInstance();
+        uploader.sendImport(events).whenComplete((added, err) -> mc.execute(() -> {
+            importing = false;
+            if (err != null) {
+                LOG.warn("SkyCapital: import failed", err);
+                tell("The import stopped partway. Run /skycapital import to finish; nothing gets counted twice.", ChatFormatting.RED);
+                return;
+            }
+            tell("Imported " + added + " past trades. They're on skycapital.app now.", ChatFormatting.GREEN);
+        }));
+        return 1;
+    }
+
+    private int skipImport(CommandContext<FabricClientCommandSource> ctx) {
+        foundPast = null;
+        config.importAsked = true;
+        config.save();
+        tell("Skipped. Run /skycapital import any time to bring in your past trades.", ChatFormatting.GRAY);
+        return 1;
+    }
+
+    private int unlink(CommandContext<FabricClientCommandSource> ctx) {
+        config.token = null;
+        config.linkedTo = null;
+        config.save();
+        tell("Unlinked. Nothing more will be sent.", ChatFormatting.GRAY);
+        return 1;
+    }
+}

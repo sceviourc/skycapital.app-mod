@@ -1,0 +1,58 @@
+package app.skycapital.mod;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/** Saved settings: config/skycapital/config.json. */
+public final class ModConfig {
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    public static final String DEFAULT_API = "https://api.skycapital.app";
+
+    public String apiBase = DEFAULT_API;
+    /** Device token from /skycapital link. Null until linked. */
+    public String token = null;
+    /** SkyCapital account email or name shown in /skycapital status. */
+    public String linkedTo = null;
+    public boolean paused = false;
+    /** When this install started tracking live (ms). Past-trade imports stop here so nothing counts twice. */
+    public long trackingSince = 0;
+    /** True once the player answered the "import your past trades?" question. */
+    public boolean importAsked = false;
+
+    private transient Path file;
+
+    public static ModConfig load(Path dir) {
+        Path file = dir.resolve("config.json");
+        ModConfig cfg = null;
+        try {
+            if (Files.exists(file)) cfg = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), ModConfig.class);
+        } catch (IOException | RuntimeException e) {
+            SkyCapitalMod.LOG.warn("SkyCapital: couldn't read config, starting fresh", e);
+        }
+        if (cfg == null) cfg = new ModConfig();
+        if (cfg.apiBase == null || cfg.apiBase.isBlank()) cfg.apiBase = DEFAULT_API;
+        cfg.file = file;
+        if (cfg.trackingSince <= 0) {
+            cfg.trackingSince = System.currentTimeMillis();
+            cfg.save();
+        }
+        return cfg;
+    }
+
+    public void save() {
+        try {
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, GSON.toJson(this), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            SkyCapitalMod.LOG.warn("SkyCapital: couldn't save config", e);
+        }
+    }
+
+    public boolean linked() {
+        return token != null && !token.isBlank();
+    }
+}
