@@ -20,6 +20,22 @@ public final class LinkProof {
         return raw == null ? "" : raw.toUpperCase(Locale.ROOT).replaceAll("[\\s-]", "");
     }
 
+    /**
+     * A fresh secret for one-click linking: 64 upper-case hex characters. It stays on this
+     * computer and with SkyCapital; the browser page only ever sees the request's public id.
+     */
+    public static String newSecret() {
+        byte[] bytes = new byte[32];
+        new java.security.SecureRandom().nextBytes(bytes);
+        return HexFormat.of().withUpperCase().formatHex(bytes);
+    }
+
+    /** The page the player approves the link on. Only a well-formed id is put in the address. */
+    public static String approveUrl(String requestId) {
+        if (requestId == null || !requestId.matches("[0-9a-f]{32}")) throw new IllegalArgumentException("bad request id");
+        return "https://skycapital.app/link-mod?req=" + requestId;
+    }
+
     public static String serverId(String code) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-1").digest(("skycapital-link:" + normalizeCode(code)).getBytes(StandardCharsets.UTF_8));

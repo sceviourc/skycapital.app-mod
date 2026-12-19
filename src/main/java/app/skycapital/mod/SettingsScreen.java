@@ -87,7 +87,7 @@ public final class SettingsScreen extends Screen {
         ModConfig c = config();
         String status = c.linked()
             ? "Linked" + (c.linkedTo == null ? "" : " to " + c.linkedTo) + (c.paused ? " · tracking paused" : "")
-            : "Not linked. Get a code in Settings on skycapital.app, then /skycapital link <code>.";
+            : "Not linked. Type /skycapital link in chat to connect your SkyCapital account.";
         g.text(font, status, (width - font.width(status)) / 2, 30, c.linked() ? WHITE : GRAY, true);
     }
 

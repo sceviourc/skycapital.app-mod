@@ -59,7 +59,7 @@ public final class NetworthScreen extends Screen {
             }
             try {
                 JsonObject json = JsonParser.parseString(res.body()).getAsJsonObject();
-                if (res.statusCode() == 401) error = "This mod isn't linked any more. Run /skycapital link with a new code.";
+                if (res.statusCode() == 401) error = "This mod isn't linked any more. Run /skycapital link again.";
                 else if (res.statusCode() == 409) error = "Link your Minecraft account on skycapital.app first.";
                 else if (res.statusCode() != 200) error = "Net worth isn't available right now. Try again soon.";
                 else data = parse(json);

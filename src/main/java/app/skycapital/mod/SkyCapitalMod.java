@@ -100,6 +100,10 @@ public final class SkyCapitalMod implements ClientModInitializer {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
             if (onHypixel()) hud.start();
             else hud.stop();
+            if (onHypixel() && !config.linked() && !config.welcomed) {
+                // A few seconds in, so the lobby's own join messages don't bury it.
+                CompletableFuture.delayedExecutor(5, java.util.concurrent.TimeUnit.SECONDS).execute(() -> client.execute(this::welcome));
+            }
             if (onHypixel() && config.updateCheck) updateCheck.checkOnce().thenAccept(newer -> {
                 if (newer != null) client.execute(() -> announceUpdate(newer));
             });
@@ -142,7 +146,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
             literal("skycapital")
                 .executes(this::help)
-                .then(literal("link").then(argument("code", StringArgumentType.word()).executes(this::link)))
+                .then(literal("link").executes(this::browserLink).then(argument("code", StringArgumentType.word()).executes(this::link)))
                 .then(literal("status").executes(this::status))
                 .then(literal("networth").executes(this::networth))
                 .then(literal("settings").executes(ctx -> { openNext = new SettingsScreen(null); return 1; }))
@@ -198,7 +202,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
 
     private int help(CommandContext<FabricClientCommandSource> ctx) {
         tell("Tracks your Bazaar and Auction House flips on skycapital.app. Read-only: it never clicks or trades for you.", ChatFormatting.GRAY);
-        tell("/skycapital link <code>  ·  settings  ·  networth  ·  status  ·  import  ·  hud  ·  hud move  ·  hud corner  ·  hud bazaar  ·  hud ah  ·  session reset  ·  alerts  ·  flips  ·  tooltips  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
+        tell("/skycapital link  ·  settings  ·  networth  ·  status  ·  import  ·  hud  ·  hud move  ·  hud corner  ·  hud bazaar  ·  hud ah  ·  session reset  ·  alerts  ·  flips  ·  tooltips  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
         return 1;
     }
 
@@ -232,21 +236,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
                 return;
             }
             try {
-                JsonObject json = JsonParser.parseString(res.body()).getAsJsonObject();
-                config.token = json.get("token").getAsString();
-                config.linkedTo = json.has("account") && !json.get("account").isJsonNull() ? json.get("account").getAsString() : null;
-                config.paused = false;
-                config.save();
-                tell("Linked" + (config.linkedTo != null ? " to " + config.linkedTo : "") + ". Your Bazaar trades will show on SkyCapital.", ChatFormatting.GREEN);
-                boolean verified = json.has("verified") && json.get("verified").getAsBoolean();
-                String placed = json.has("placed") && !json.get("placed").isJsonNull() ? json.get("placed").getAsString() : "";
-                if (verified && ("primary".equals(placed) || "extra".equals(placed))) {
-                    tell("Account verified with Mojang and added to your SkyCapital account.", ChatFormatting.GREEN);
-                } else if (verified && "full".equals(placed)) {
-                    tell("Account verified, but your SkyCapital account already has the most Minecraft accounts it can hold.", ChatFormatting.YELLOW);
-                }
-                uploader.flush();
-                if (!config.importAsked) offerImport(false);
+                applyLink(JsonParser.parseString(res.body()).getAsJsonObject());
             } catch (RuntimeException e) {
                 LOG.warn("SkyCapital: bad link response", e);
                 tell("Something went wrong linking. Try again.", ChatFormatting.RED);
@@ -255,9 +245,139 @@ public final class SkyCapitalMod implements ClientModInitializer {
         return 1;
     }
 
+    /** Save the device token from a successful link (typed code or browser approval) and say so. */
+    private void applyLink(JsonObject json) {
+        config.token = json.get("token").getAsString();
+        config.linkedTo = json.has("account") && !json.get("account").isJsonNull() ? json.get("account").getAsString() : null;
+        config.paused = false;
+        config.welcomed = true;
+        config.save();
+        tell("Linked" + (config.linkedTo != null ? " to " + config.linkedTo : "") + ". Your Bazaar trades will show on SkyCapital.", ChatFormatting.GREEN);
+        boolean verified = json.has("verified") && json.get("verified").getAsBoolean();
+        String placed = json.has("placed") && !json.get("placed").isJsonNull() ? json.get("placed").getAsString() : "";
+        if (verified && ("primary".equals(placed) || "extra".equals(placed))) {
+            tell("Account verified with Mojang and added to your SkyCapital account.", ChatFormatting.GREEN);
+        } else if (verified && "full".equals(placed)) {
+            tell("Account verified, but your SkyCapital account already has the most Minecraft accounts it can hold.", ChatFormatting.YELLOW);
+        }
+        uploader.flush();
+        if (!config.importAsked) offerImport(false);
+    }
+
+    /** One-time hello for a fresh install: what the mod does and a button that links it. */
+    private void welcome() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || config.linked() || config.welcomed || !onHypixel()) return;
+        config.welcomed = true;
+        config.save();
+        tell("Thanks for installing SkyCapital.app. It tracks your Bazaar and Auction House flips and shows prices in game. It only reads; it never clicks or trades for you.", ChatFormatting.GRAY);
+        mc.player.sendSystemMessage(prefix()
+            .append(Component.literal("Connect it to your SkyCapital account: ").withStyle(ChatFormatting.WHITE))
+            .append(button("Link my account", "/skycapital link", ChatFormatting.GREEN)));
+    }
+
+    /** Bumped on every /skycapital link, so an older attempt stops polling. */
+    private volatile int linkAttempt = 0;
+
+    /**
+     * /skycapital link with no code: open skycapital.app in the browser, the player presses
+     * Approve there, and the mod collects its token. The secret made here never goes in the
+     * address; the page only gets the request's public id.
+     */
+    private int browserLink(CommandContext<FabricClientCommandSource> ctx) {
+        if (config.linked()) {
+            tell("Already linked" + (config.linkedTo != null ? " to " + config.linkedTo : "") + ". Use /skycapital unlink first to link a different account.", ChatFormatting.YELLOW);
+            return 1;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        final int attempt = ++linkAttempt;
+        final String secret = LinkProof.newSecret();
+        final String serverId = LinkProof.serverId(secret);
+        JsonObject body = new JsonObject();
+        body.addProperty("secret", secret);
+        UUID uuid = mc.getUser().getProfileId();
+        body.addProperty("mcUuid", uuid == null ? null : uuid.toString());
+        body.addProperty("mcName", mc.getUser().getName());
+        tell("Starting the link...", ChatFormatting.GRAY);
+        CompletableFuture.runAsync(() -> {
+            try {
+                // Same proof as the typed code: Mojang is told we "joined" an id made from the secret.
+                mc.services().sessionService().joinServer(mc.getUser().getProfileId(), mc.getUser().getAccessToken(), serverId);
+                body.addProperty("serverId", serverId);
+            } catch (Exception e) {
+                LOG.info("SkyCapital: Mojang check skipped ({})", e.getMessage());
+            }
+        }).thenCompose(v -> uploader.post("/mod/link-request", body, null)).whenComplete((res, err) -> mc.execute(() -> {
+            if (err != null || res.statusCode() != 200) {
+                tell("Couldn't start the link. Try again in a minute, or get a code on skycapital.app (Settings > Mod) and type /skycapital link <code>.", ChatFormatting.RED);
+                return;
+            }
+            String id;
+            String code;
+            java.net.URI page;
+            try {
+                JsonObject json = JsonParser.parseString(res.body()).getAsJsonObject();
+                id = json.get("id").getAsString();
+                code = json.get("code").getAsString().replaceAll("[^A-Z0-9]", "");
+                page = java.net.URI.create(LinkProof.approveUrl(id));
+            } catch (RuntimeException e) {
+                LOG.warn("SkyCapital: bad link-request response", e);
+                tell("Something went wrong starting the link. Try again.", ChatFormatting.RED);
+                return;
+            }
+            if (mc.player != null) {
+                mc.player.sendSystemMessage(prefix()
+                    .append(Component.literal("Your browser is opening skycapital.app. Check the code there is ").withStyle(ChatFormatting.WHITE))
+                    .append(Component.literal(code).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
+                    .append(Component.literal(", then press Approve. ").withStyle(ChatFormatting.WHITE))
+                    .append(Component.literal("[Open the page]").withStyle(s -> s.withColor(ChatFormatting.AQUA).withUnderlined(true)
+                        .withClickEvent(new ClickEvent.OpenUrl(page)))));
+            }
+            try {
+                net.minecraft.util.Util.getPlatform().openUri(page);
+            } catch (RuntimeException e) {
+                LOG.info("SkyCapital: couldn't open the browser ({})", e.getMessage());
+            }
+            pollLink(attempt, id, secret, 0);
+        }));
+        return 1;
+    }
+
+    /** Ask every 2 seconds, for up to 5 minutes, whether the player pressed Approve. */
+    private void pollLink(int attempt, String id, String secret, int tries) {
+        if (attempt != linkAttempt || config.linked()) return;
+        if (tries >= 150) {
+            Minecraft.getInstance().execute(() -> tell("The link request ran out. Type /skycapital link to try again.", ChatFormatting.YELLOW));
+            return;
+        }
+        JsonObject body = new JsonObject();
+        body.addProperty("id", id);
+        body.addProperty("secret", secret);
+        CompletableFuture.delayedExecutor(2, java.util.concurrent.TimeUnit.SECONDS).execute(() ->
+            uploader.post("/mod/link-poll", body, null).whenComplete((res, err) -> Minecraft.getInstance().execute(() -> {
+                if (attempt != linkAttempt || config.linked()) return;
+                if (err != null || (res.statusCode() != 200 && res.statusCode() != 404)) {
+                    pollLink(attempt, id, secret, tries + 1); // a blip: keep waiting
+                    return;
+                }
+                if (res.statusCode() == 404) {
+                    tell("The link request ran out or was cancelled. Type /skycapital link to try again.", ChatFormatting.YELLOW);
+                    return;
+                }
+                try {
+                    JsonObject json = JsonParser.parseString(res.body()).getAsJsonObject();
+                    if ("approved".equals(json.get("status").getAsString())) applyLink(json);
+                    else pollLink(attempt, id, secret, tries + 1);
+                } catch (RuntimeException e) {
+                    LOG.warn("SkyCapital: bad link-poll response", e);
+                    tell("Something went wrong linking. Try again.", ChatFormatting.RED);
+                }
+            })));
+    }
+
     private int status(CommandContext<FabricClientCommandSource> ctx) {
         if (!config.linked()) {
-            tell("Not linked. Get a code on skycapital.app (Settings > Mod), then /skycapital link <code>.", ChatFormatting.YELLOW);
+            tell("Not linked. Type /skycapital link to connect your SkyCapital account.", ChatFormatting.YELLOW);
         } else {
             tell("Linked" + (config.linkedTo != null ? " to " + config.linkedTo : "") + (config.paused ? ", paused" : "")
                 + ". " + uploader.pendingCount() + " trade(s) waiting to send.", ChatFormatting.GREEN);
@@ -267,7 +387,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
 
     private int networth(CommandContext<FabricClientCommandSource> ctx) {
         if (!config.linked()) {
-            tell("Link first: get a code on skycapital.app (Settings), then /skycapital link <code>.", ChatFormatting.YELLOW);
+            tell("Link first: type /skycapital link.", ChatFormatting.YELLOW);
             return 1;
         }
         openNext = new NetworthScreen(config, uploader);
