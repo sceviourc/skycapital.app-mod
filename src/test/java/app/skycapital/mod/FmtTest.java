@@ -22,4 +22,12 @@ class FmtTest {
         assertEquals("+2.29%", Fmt.pct(0.022999));
         assertEquals("-0.50%", Fmt.pct(-0.005));
     }
+
+    @Test
+    void coinsAreExactAndCut() {
+        assertEquals("1,234.5", Fmt.coins(1234.56));
+        assertEquals("812,000,000", Fmt.coins(812_000_000));
+        assertEquals("0.9", Fmt.coins(0.99));
+        assertEquals("150,000", Fmt.coins(150_000.7));
+    }
 }
