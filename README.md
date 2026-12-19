@@ -32,6 +32,7 @@ Automating Hypixel menus is against Hypixel's rules, and this mod doesn't do it.
 | --- | --- |
 | `/skycapital link <code>` | Link to your account. Get the code on skycapital.app under Settings. |
 | `/skycapital status` | Shows whether you're linked and how many trades are waiting. |
+| `/skycapital networth` (or `nw`) | Opens your SkyCapital net worth over the game: 1D/7D/30D chart, where it sits, most valuable items, this week's Bazaar flips and rank. Esc closes it. |
 | `/skycapital import` | Finds past trades in your logs and asks to import them. Safe to run again. |
 | `/skycapital hud` / `hud move` | Turn the session box on or off, or move it to the next corner. |
 | `/skycapital session reset` | Start a new session in the box. |
