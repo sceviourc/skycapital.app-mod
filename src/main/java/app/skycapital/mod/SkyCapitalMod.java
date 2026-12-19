@@ -132,7 +132,9 @@ public final class SkyCapitalMod implements ClientModInitializer {
                 .then(literal("hud")
                     .executes(this::toggleHud)
                     .then(literal("move").executes(this::moveHud))
-                    .then(literal("corner").executes(this::cornerHud)))
+                    .then(literal("corner").executes(this::cornerHud))
+                    .then(literal("bazaar").executes(ctx -> toggleSection(true)))
+                    .then(literal("ah").executes(ctx -> toggleSection(false))))
                 .then(literal("session").then(literal("reset").executes(this::resetSession)))
                 .then(literal("alerts").executes(this::toggleAlerts))
                 .then(literal("flips").executes(this::toggleFlipMessages))
@@ -166,7 +168,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
 
     private int help(CommandContext<FabricClientCommandSource> ctx) {
         tell("Tracks your Bazaar and Auction House flips on skycapital.app. Read-only: it never clicks or trades for you.", ChatFormatting.GRAY);
-        tell("/skycapital link <code>  ·  networth  ·  status  ·  import  ·  hud  ·  hud move  ·  hud corner  ·  session reset  ·  alerts  ·  flips  ·  tooltips  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
+        tell("/skycapital link <code>  ·  networth  ·  status  ·  import  ·  hud  ·  hud move  ·  hud corner  ·  hud bazaar  ·  hud ah  ·  session reset  ·  alerts  ·  flips  ·  tooltips  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
         return 1;
     }
 
@@ -363,6 +365,20 @@ public final class SkyCapitalMod implements ClientModInitializer {
     /** Opens the drag screen. */
     private int moveHud(CommandContext<FabricClientCommandSource> ctx) {
         openNext = new HudEditScreen(config, hud);
+        return 1;
+    }
+
+    /** Shows or hides the Bazaar or Auction House part of the session box (at least one stays on). */
+    private int toggleSection(boolean bazaar) {
+        if (bazaar) config.hudBazaar = !config.hudBazaar;
+        else config.hudAuction = !config.hudAuction;
+        if (!config.hudBazaar && !config.hudAuction) {
+            if (bazaar) config.hudAuction = true;
+            else config.hudBazaar = true;
+        }
+        config.hud = true;
+        config.save();
+        tell("Session box shows: " + (config.hudBazaar ? "Bazaar" : "") + (config.hudBazaar && config.hudAuction ? " + " : "") + (config.hudAuction ? "Auction House" : "") + ".", ChatFormatting.GRAY);
         return 1;
     }
 

@@ -28,6 +28,8 @@ public final class SessionHud implements HudElement {
     private volatile int flips = 0;
     private volatile long sold = 0;
     private volatile int sales = 0;
+    private volatile long ahProfit = 0;
+    private volatile int ahFlips = 0;
     private volatile boolean loaded = false;
     private volatile long nextFetch = 0;
     private volatile boolean fetching = false;
@@ -44,6 +46,8 @@ public final class SessionHud implements HudElement {
         flips = 0;
         sold = 0;
         sales = 0;
+        ahProfit = 0;
+        ahFlips = 0;
         loaded = false;
         nextFetch = sessionStart + 5_000;
     }
@@ -77,6 +81,8 @@ public final class SessionHud implements HudElement {
                 flips = json.get("flips").getAsInt();
                 sold = json.has("sold") ? json.get("sold").getAsLong() : 0;
                 sales = json.has("sales") ? json.get("sales").getAsInt() : 0;
+                ahProfit = json.has("ahProfit") ? json.get("ahProfit").getAsLong() : 0;
+                ahFlips = json.has("ahFlips") ? json.get("ahFlips").getAsInt() : 0;
                 loaded = true;
             } catch (RuntimeException e) {
                 SkyCapitalMod.LOG.debug("SkyCapital: bad session response", e);
@@ -101,15 +107,29 @@ public final class SessionHud implements HudElement {
     /** The box's lines right now (shows placeholders before the first numbers arrive). */
     List<Line> lines() {
         long elapsed = sessionStart == 0 ? 0 : System.currentTimeMillis() - sessionStart;
-        return List.of(
-            new Line(new Part("SkyCapital.app", GOLD), new Part(" · this session", GRAY)),
-            new Line(new Part("Bazaar profit ", WHITE), loaded ? new Part(signed(profit), tone(profit)) : new Part("…", GRAY)),
-            new Line(new Part("Per hour ", WHITE),
-                loaded && elapsed >= 5 * 60_000 ? new Part(compactSigned(profit * 3_600_000.0 / elapsed), tone(profit)) : new Part("—", GRAY),
-                new Part(" · " + duration(elapsed), GRAY)),
-            new Line(new Part("Flips ", WHITE), new Part(loaded ? String.valueOf(flips) : "…", WHITE)),
-            new Line(new Part("Sold ", WHITE), loaded ? new Part(compactSigned(sold).replace("+", ""), WHITE) : new Part("…", GRAY),
-                new Part(loaded ? " · " + sales + (sales == 1 ? " sale" : " sales") : "", GRAY)));
+        boolean showRate = loaded && elapsed >= 5 * 60_000;
+        java.util.ArrayList<Line> out = new java.util.ArrayList<>();
+        out.add(new Line(new Part("SkyCapital.app", GOLD), new Part(" · this session · " + duration(elapsed), GRAY)));
+        boolean bazaar = config.hudBazaar, auction = config.hudAuction;
+        if (!bazaar && !auction) bazaar = true;
+        if (bazaar) {
+            out.add(new Line(new Part("Bazaar", GOLD)));
+            out.add(profitLine(profit, elapsed, showRate));
+            out.add(new Line(new Part(" Flips ", WHITE), new Part(loaded ? String.valueOf(flips) : "…", WHITE),
+                new Part(" · Sold ", WHITE), loaded ? new Part(compactSigned(sold).replace("+", ""), WHITE) : new Part("…", GRAY),
+                new Part(loaded ? " (" + sales + ")" : "", GRAY)));
+        }
+        if (auction) {
+            out.add(new Line(new Part("Auction House", GOLD)));
+            out.add(profitLine(ahProfit, elapsed, showRate));
+            out.add(new Line(new Part(" Flips ", WHITE), new Part(loaded ? String.valueOf(ahFlips) : "…", WHITE)));
+        }
+        return out;
+    }
+
+    private Line profitLine(long p, long elapsed, boolean showRate) {
+        return new Line(new Part(" Profit ", WHITE), loaded ? new Part(signed(p), tone(p)) : new Part("…", GRAY),
+            new Part(" · ", GRAY), showRate ? new Part(compactSigned(p * 3_600_000.0 / elapsed) + "/h", tone(p)) : new Part("—/h", GRAY));
     }
 
     private static final int PAD = 4, GAP = 2;
