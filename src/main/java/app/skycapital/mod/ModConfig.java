@@ -29,6 +29,8 @@ public final class ModConfig {
     public boolean alerts = true;
     /** "Flip logged" chat line when an Auction House flip sells. */
     public boolean flipMessages = true;
+    /** SkyCapital prices under item tooltips. */
+    public boolean tooltips = true;
 
     private transient Path file;
 

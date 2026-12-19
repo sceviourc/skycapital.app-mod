@@ -20,6 +20,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -58,6 +59,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
     private boolean importing = false;
     /** A screen to open on the next tick (a command runs while chat is still closing). */
     private net.minecraft.client.gui.screens.Screen openNext = null;
+    private PriceTooltips tooltips;
 
     @Override
     public void onInitializeClient() {
@@ -75,6 +77,8 @@ public final class SkyCapitalMod implements ClientModInitializer {
             m.player.sendSystemMessage(prefix().append(Component.literal("outbid".equals(kind) ? "Outbid " : "").withStyle(tag))
                 .append(Component.literal(message.startsWith("Outbid ") ? message.substring(7) : message).withStyle(ChatFormatting.WHITE)));
         }));
+        tooltips = new PriceTooltips(config, uploader, SkyCapitalMod::onHypixel);
+        ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> tooltips.onTooltip(stack, lines));
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "session"), hud);
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
             if (onHypixel()) hud.start();
@@ -111,6 +115,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
             hud.tick();
             orderScreen.tick(client);
             if (ticks % 20 == 0) alerts.tick(onHypixel());
+            if (ticks % 5 == 0) tooltips.tick();
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> uploader.flush());
 
@@ -130,6 +135,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
                 .then(literal("session").then(literal("reset").executes(this::resetSession)))
                 .then(literal("alerts").executes(this::toggleAlerts))
                 .then(literal("flips").executes(this::toggleFlipMessages))
+                .then(literal("tooltips").executes(this::toggleTooltips))
                 .then(literal("import")
                     .executes(ctx -> { offerImport(true); return 1; })
                     .then(literal("confirm").executes(this::confirmImport))
@@ -159,7 +165,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
 
     private int help(CommandContext<FabricClientCommandSource> ctx) {
         tell("Tracks your Bazaar and Auction House flips on skycapital.app. Read-only: it never clicks or trades for you.", ChatFormatting.GRAY);
-        tell("/skycapital link <code>  ·  networth  ·  status  ·  import  ·  hud  ·  hud move  ·  session reset  ·  alerts  ·  flips  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
+        tell("/skycapital link <code>  ·  networth  ·  status  ·  import  ·  hud  ·  hud move  ·  session reset  ·  alerts  ·  flips  ·  tooltips  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
         return 1;
     }
 
@@ -327,6 +333,13 @@ public final class SkyCapitalMod implements ClientModInitializer {
         config.alerts = !config.alerts;
         config.save();
         tell(config.alerts ? "Outbid alerts on." : "Outbid alerts off. /skycapital alerts turns them back on.", ChatFormatting.GRAY);
+        return 1;
+    }
+
+    private int toggleTooltips(CommandContext<FabricClientCommandSource> ctx) {
+        config.tooltips = !config.tooltips;
+        config.save();
+        tell(config.tooltips ? "Prices in item tooltips on." : "Prices in item tooltips off. /skycapital tooltips turns them back on.", ChatFormatting.GRAY);
         return 1;
     }
 

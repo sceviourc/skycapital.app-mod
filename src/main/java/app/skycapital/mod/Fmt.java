@@ -11,6 +11,14 @@ public final class Fmt {
         return String.format(Locale.ENGLISH, "%,d", n);
     }
 
+    /** Exact coins; small Bazaar prices keep one decimal (cut): 1234.56 -> "1,234.5", 812000000 -> "812,000,000". */
+    public static String coins(double n) {
+        double cut = Math.floor(Math.abs(n) * 10) / 10;
+        String sign = n < 0 ? "-" : "";
+        if (cut >= 100_000 || cut == Math.floor(cut)) return sign + exact((long) Math.floor(cut));
+        return sign + String.format(Locale.ENGLISH, "%,.1f", cut);
+    }
+
     /** "+412,300,120" / "-5" / "0". */
     public static String signedExact(long n) {
         return (n > 0 ? "+" : n < 0 ? "-" : "") + exact(Math.abs(n));
