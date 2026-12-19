@@ -78,6 +78,41 @@ public final class LogImporter {
     }
 
     /**
+     * The logs folders to look in: this game's, plus those of the other profiles
+     * of the same launcher (Modrinth "profiles", Prism/MultiMC "instances"),
+     * since a modpack update usually makes a new profile and leaves the old logs
+     * behind. Only [Bazaar] lines are ever read out of them.
+     */
+    public static List<Path> logFolders(Path gameDir) {
+        List<Path> out = new ArrayList<>();
+        Path own = gameDir.resolve("logs");
+        out.add(own);
+        Path instance = gameDir.getFileName() != null && gameDir.getFileName().toString().equals(".minecraft") ? gameDir.getParent() : gameDir;
+        Path container = instance == null ? null : instance.getParent();
+        if (container == null || container.getFileName() == null) return out;
+        String kind = container.getFileName().toString().toLowerCase();
+        if (!kind.equals("profiles") && !kind.equals("instances")) return out;
+        try (DirectoryStream<Path> siblings = Files.newDirectoryStream(container, Files::isDirectory)) {
+            for (Path sibling : siblings) {
+                for (Path logs : List.of(sibling.resolve("logs"), sibling.resolve(".minecraft").resolve("logs"))) {
+                    if (Files.isDirectory(logs) && !logs.normalize().equals(own.normalize())) out.add(logs);
+                }
+            }
+        } catch (IOException e) {
+            SkyCapitalMod.LOG.warn("SkyCapital: couldn't list other profiles", e);
+        }
+        return out;
+    }
+
+    /** Every past trade in all of {@code folders}, from before {@code beforeMs}, oldest first. */
+    public static List<Uploader.Event> scanAll(List<Path> folders, long beforeMs) {
+        List<Uploader.Event> all = new ArrayList<>();
+        for (Path folder : folders) all.addAll(scan(folder, beforeMs));
+        all.sort(Comparator.comparingLong(Uploader.Event::at));
+        return all;
+    }
+
+    /**
      * Every past trade in {@code logsDir} from before {@code beforeMs} (when the
      * mod started tracking live, so nothing is counted twice), oldest first.
      */

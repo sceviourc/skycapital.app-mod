@@ -2,6 +2,8 @@ package app.skycapital.mod;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -47,5 +49,22 @@ class LogImporterTest {
         assertEquals(0, events.get(0).n());
         assertEquals(1, events.get(1).n());
         assertEquals(0, events.get(2).n());
+    }
+
+    @Test
+    void findsOtherProfilesLogs(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+        Path profiles = tmp.resolve("profiles");
+        Path current = profiles.resolve("SkyBlock Enhanced Modern Edition");
+        Files.createDirectories(current.resolve("logs"));
+        Files.createDirectories(profiles.resolve("SkyBlock Enhanced - Modern Edition").resolve("logs"));
+        Files.createDirectories(profiles.resolve("Empty profile"));
+        List<Path> folders = LogImporter.logFolders(current);
+        assertEquals(2, folders.size());
+        assertEquals(current.resolve("logs"), folders.get(0));
+
+        Path loose = tmp.resolve("somewhere").resolve("game");
+        Files.createDirectories(loose.resolve("logs"));
+        Files.createDirectories(tmp.resolve("somewhere").resolve("other").resolve("logs"));
+        assertEquals(1, LogImporter.logFolders(loose).size());
     }
 }

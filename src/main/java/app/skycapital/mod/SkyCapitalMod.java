@@ -187,10 +187,10 @@ public final class SkyCapitalMod implements ClientModInitializer {
             tell("Already importing your past trades.", ChatFormatting.GRAY);
             return;
         }
-        Path logs = FabricLoader.getInstance().getGameDir().resolve("logs");
+        List<Path> folders = LogImporter.logFolders(FabricLoader.getInstance().getGameDir());
         long before = config.trackingSince;
         Minecraft mc = Minecraft.getInstance();
-        CompletableFuture.supplyAsync(() -> LogImporter.scan(logs, before)).whenComplete((found, err) -> mc.execute(() -> {
+        CompletableFuture.supplyAsync(() -> LogImporter.scanAll(folders, before)).whenComplete((found, err) -> mc.execute(() -> {
             if (err != null || found == null) {
                 LOG.warn("SkyCapital: log scan failed", err);
                 if (asked) tell("Couldn't read your logs folder.", ChatFormatting.RED);
@@ -207,7 +207,9 @@ public final class SkyCapitalMod implements ClientModInitializer {
                 .format(Instant.ofEpochMilli(found.get(0).at()).atZone(ZoneId.systemDefault()));
             if (mc.player == null) return;
             mc.player.sendSystemMessage(prefix().append(Component.literal(
-                "Found " + found.size() + " past Bazaar trades in your game logs (since " + since + "). Import them? ")
+                "Found " + found.size() + " past Bazaar trades in your game logs"
+                    + (folders.size() > 1 ? " (this profile and " + (folders.size() - 1) + " other" + (folders.size() > 2 ? "s" : "") + ")" : "")
+                    + ", since " + since + ". Import them? ")
                 .withStyle(ChatFormatting.WHITE)));
             mc.player.sendSystemMessage(prefix()
                 .append(button("Import", "/skycapital import confirm", ChatFormatting.GREEN))
