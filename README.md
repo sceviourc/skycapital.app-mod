@@ -29,6 +29,14 @@ profit after tax).
 - **Past trades:** after you link, it looks in your game's `logs` folder for older Bazaar and
   Auction House trade lines and asks once whether to import them. Only those lines are sent.
 
+## Linking
+The first time you join Hypixel with the mod, one chat message offers a **Link my account** button
+(the same as `/skycapital link`). The mod makes a random secret that stays on your computer, asks
+SkyCapital for a link request, and opens `skycapital.app/link-mod` in your browser. Nothing is
+linked until you press Approve there while signed in. To confirm which Minecraft account is asking,
+the mod tells Mojang it is "joining" an id made from that secret, the same check every server does;
+your login token goes only to Mojang.
+
 ## What it never does
 Click, claim, relist, buy, sell, open menus, or send anything to the game server.
 Automating Hypixel menus is against Hypixel's rules, and this mod doesn't do it.
@@ -39,7 +47,8 @@ Once per launch, when you join Hypixel, the mod asks GitHub for the newest relea
 ## Commands
 | Command | What it does |
 | --- | --- |
-| `/skycapital link <code>` | Link to your account. Get the code on skycapital.app under Settings. |
+| `/skycapital link` | Link to your account: your browser opens skycapital.app, you check the code matches the one in chat and press Approve. |
+| `/skycapital link <code>` | The same with a typed code from skycapital.app (Settings), if the browser way doesn't suit you. |
 | `/skycapital settings` | Opens the settings screen (also in Mod Menu: Mods, SkyCapital.app, Configure). |
 | `/skycapital status` | Shows whether you're linked and how many trades are waiting. |
 | `/skycapital networth` (or `nw`) | Opens your SkyCapital net worth over the game: 1D/7D/30D chart, where it sits, most valuable items, this week's Bazaar flips and rank. Esc closes it. |

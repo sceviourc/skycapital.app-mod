@@ -37,6 +37,8 @@ public final class ModConfig {
     public boolean flipMessages = true;
     /** SkyCapital prices under item tooltips. */
     public boolean tooltips = true;
+    /** True once the one-time "link your account" welcome was shown. */
+    public boolean welcomed = false;
     /** Tell the player in chat when a newer mod version is out (once per launch). */
     public boolean updateCheck = true;
 
