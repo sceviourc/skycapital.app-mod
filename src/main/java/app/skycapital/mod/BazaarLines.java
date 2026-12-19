@@ -4,9 +4,11 @@ import java.util.regex.Pattern;
 
 /**
  * Decides which chat messages leave the player's computer. Only Hypixel's own
- * Bazaar notices qualify: they start with "[Bazaar] ". Everything else (player
- * chat, party, guild, DMs) is dropped here and never sent. The website does the
- * real parsing (packages/shared/src/bazaarLog.ts), so the formats live in one place.
+ * Bazaar notices ("[Bazaar] ...") and the player's own Auction House notices
+ * (purchases, listings, sales, collected coins, won bids; see AUCTION) qualify.
+ * Everything else (player chat, party, guild, DMs) is dropped here and never
+ * sent. The website does the real parsing (packages/shared/src/bazaarLog.ts and
+ * auctionLog.ts), so the formats live in one place.
  */
 public final class BazaarLines {
     private static final Pattern COLOUR = Pattern.compile("§.");
@@ -19,13 +21,30 @@ public final class BazaarLines {
         "You don't have enough inventory space",
     };
 
+    /** Hypixel's own Auction House notices, matched whole so nothing else slips through. */
+    private static final Pattern[] AUCTION = {
+        Pattern.compile("^You purchased .{1,100} for [\\d,.]+ coins!( \\((?:×|x)?\\d+\\))?$"),
+        Pattern.compile("^(?:BIN )?Auction started for .{1,100}!( \\((?:×|x)?\\d+\\))?$"),
+        Pattern.compile("^\\[Auction\\] (?:\\[[^\\]]+\\] )?[A-Za-z0-9_]{1,16} bought .{1,100} for [\\d,.]+ coins( CLICK)?( \\((?:×|x)?\\d+\\))?$"),
+        Pattern.compile("^You collected [\\d,.]+ coins from selling .{1,100} to (?:\\[[^\\]]+\\] )?[A-Za-z0-9_]{1,16} in an auction!( \\((?:×|x)?\\d+\\))?$"),
+        Pattern.compile("^You claimed .{1,100} from (?:\\[[^\\]]+\\] )?[A-Za-z0-9_]{1,16}'s auction!( \\((?:×|x)?\\d+\\))?$"),
+    };
+
     private BazaarLines() {}
+
+    /** True for one of the player's own Auction House notices (already cleaned). */
+    public static boolean isAuctionLine(String clean) {
+        for (Pattern p : AUCTION) {
+            if (p.matcher(clean).matches()) return true;
+        }
+        return false;
+    }
 
     /** The tidied line if it should be sent, otherwise null. */
     public static String tradeLine(String message) {
         if (message == null) return null;
         String clean = SPACES.matcher(COLOUR.matcher(message).replaceAll("")).replaceAll(" ").trim();
-        if (!clean.startsWith("[Bazaar] ")) return null;
+        if (!clean.startsWith("[Bazaar] ")) return isAuctionLine(clean) ? clean : null;
         String body = clean.substring("[Bazaar] ".length());
         for (String noise : NOISE) {
             if (body.startsWith(noise)) return null;

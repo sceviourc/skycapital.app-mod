@@ -17,6 +17,28 @@ class BazaarLinesTest {
     }
 
     @Test
+    void keepsAuctionHouseNotices() {
+        assertEquals("You purchased Hyperion for 812,000,000 coins!",
+            BazaarLines.tradeLine("§eYou purchased §6Hyperion §efor §6812,000,000 coins§e!"));
+        assertEquals("BIN Auction started for Enchanted Diamond Block!",
+            BazaarLines.tradeLine("§aBIN Auction started for §fEnchanted Diamond Block§a!"));
+        assertEquals("[Auction] Steve_123 bought Aspect of the End for 120,000 coins CLICK",
+            BazaarLines.tradeLine("§6[Auction] §bSteve_123 §ebought §fAspect of the End §efor §6120,000 coins §lCLICK"));
+        assertEquals("You collected 980,000 coins from selling Juju Shortbow to [MVP+] Alex in an auction! (×2)",
+            BazaarLines.tradeLine("§eYou collected §6980,000 coins §efrom selling §fJuju Shortbow §eto §b[MVP+] Alex §ein an auction! (×2)"));
+        assertEquals("You claimed Wither Goggles from Bob's auction!",
+            BazaarLines.tradeLine("You claimed Wither Goggles from Bob's auction!"));
+    }
+
+    @Test
+    void dropsAuctionLookalikes() {
+        assertNull(BazaarLines.tradeLine("Guild > Someone: You purchased Hyperion for 1 coins!"));
+        assertNull(BazaarLines.tradeLine("[MVP+] Steve: [Auction] Bob bought Dirt for 1 coins"));
+        assertNull(BazaarLines.tradeLine("You purchased Hyperion for 1 coins! and more"));
+        assertNull(BazaarLines.tradeLine("Auction started for "));
+    }
+
+    @Test
     void dropsEverythingElse() {
         assertNull(BazaarLines.tradeLine("Guild > Someone: [Bazaar] Sold 5x Coal for 3 coins!"));
         assertNull(BazaarLines.tradeLine("[Bazaar] Submitting buy order..."));
