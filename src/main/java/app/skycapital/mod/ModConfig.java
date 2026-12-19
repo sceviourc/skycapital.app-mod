@@ -39,7 +39,11 @@ public final class ModConfig {
             SkyCapitalMod.LOG.warn("SkyCapital: couldn't read config, starting fresh", e);
         }
         if (cfg == null) cfg = new ModConfig();
-        if (cfg.apiBase == null || cfg.apiBase.isBlank()) cfg.apiBase = DEFAULT_API;
+        // The device token goes to apiBase, so only the real API is accepted. A config edited by
+        // someone else (say a modpack) can't send it elsewhere. Developers start the game with
+        // -Dskycapital.devApi=http://localhost:8787 instead.
+        String devApi = System.getProperty("skycapital.devApi");
+        cfg.apiBase = devApi != null && !devApi.isBlank() ? devApi : DEFAULT_API;
         cfg.file = file;
         if (cfg.trackingSince <= 0) {
             cfg.trackingSince = System.currentTimeMillis();

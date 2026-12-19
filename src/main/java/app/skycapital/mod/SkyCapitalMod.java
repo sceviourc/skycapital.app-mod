@@ -159,9 +159,10 @@ public final class SkyCapitalMod implements ClientModInitializer {
         body.addProperty("mcUuid", uuid == null ? null : uuid.toString());
         body.addProperty("mcName", mc.getUser().getName());
         tell("Linking...", ChatFormatting.GRAY);
-        // Prove the account the way servers do: tell Mojang we're "joining" a made-up server id, and
-        // SkyCapital asks Mojang if we did. The login token goes only to Mojang, never to SkyCapital.
-        String serverId = new java.math.BigInteger(1, java.security.SecureRandom.getSeed(16)).toString(16);
+        // Prove the account the way servers do: tell Mojang we're "joining" a server id made from the
+        // link code, and SkyCapital asks Mojang if we did. The login token goes only to Mojang, never to
+        // SkyCapital. Tying the id to the code means no other server can reuse a join to claim the account.
+        String serverId = LinkProof.serverId(code);
         CompletableFuture.runAsync(() -> {
             try {
                 mc.services().sessionService().joinServer(mc.getUser().getProfileId(), mc.getUser().getAccessToken(), serverId);
