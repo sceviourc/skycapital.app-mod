@@ -137,6 +137,15 @@ public final class Uploader {
         return body;
     }
 
+    public CompletableFuture<HttpResponse<String>> get(String path, String token) {
+        HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(config.apiBase + path))
+            .timeout(Duration.ofSeconds(15))
+            .header("User-Agent", userAgent)
+            .GET();
+        if (token != null) req.header("Authorization", "Bearer " + token);
+        return http.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
     public CompletableFuture<HttpResponse<String>> post(String path, JsonObject body, String token) {
         HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(config.apiBase + path))
             .timeout(Duration.ofSeconds(15))

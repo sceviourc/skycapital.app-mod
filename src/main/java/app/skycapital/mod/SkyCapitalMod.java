@@ -21,6 +21,9 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.minecraft.resources.Identifier;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -43,6 +46,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
 
     private ModConfig config;
     private Uploader uploader;
+    private SessionHud hud;
     private int ticks;
     private long repeatSecond = -1;
     private final java.util.Map<String, Integer> repeats = new java.util.HashMap<>();
@@ -57,6 +61,13 @@ public final class SkyCapitalMod implements ClientModInitializer {
             .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("dev");
         config = ModConfig.load(dir);
         uploader = new Uploader(config, dir, version);
+        hud = new SessionHud(config, uploader);
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "session"), hud);
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
+            if (onHypixel()) hud.start();
+            else hud.stop();
+        }));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> hud.stop());
         uploader.onUnlinked(msg -> Minecraft.getInstance().execute(() -> tell(msg, ChatFormatting.RED)));
 
         // GAME = server/system messages only. Player chat arrives on a different event and is never read.
@@ -72,10 +83,12 @@ public final class SkyCapitalMod implements ClientModInitializer {
             }
             int n = repeats.merge(line, 1, Integer::sum) - 1;
             uploader.add(new Uploader.Event(line, now, player == null ? null : player.toString(), n));
+            hud.poke();
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (++ticks % FLUSH_EVERY_TICKS == 0) uploader.flush();
+            hud.tick();
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> uploader.flush());
 
@@ -87,6 +100,10 @@ public final class SkyCapitalMod implements ClientModInitializer {
                 .then(literal("pause").executes(ctx -> setPaused(ctx, true)))
                 .then(literal("resume").executes(ctx -> setPaused(ctx, false)))
                 .then(literal("unlink").executes(this::unlink))
+                .then(literal("hud")
+                    .executes(this::toggleHud)
+                    .then(literal("move").executes(this::moveHud)))
+                .then(literal("session").then(literal("reset").executes(this::resetSession)))
                 .then(literal("import")
                     .executes(ctx -> { offerImport(true); return 1; })
                     .then(literal("confirm").executes(this::confirmImport))
@@ -116,7 +133,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
 
     private int help(CommandContext<FabricClientCommandSource> ctx) {
         tell("Tracks your Bazaar flips on skycapital.app. Read-only: it never clicks or trades for you.", ChatFormatting.GRAY);
-        tell("/skycapital link <code>  ·  status  ·  import  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
+        tell("/skycapital link <code>  ·  status  ·  import  ·  hud  ·  hud move  ·  session reset  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
         return 1;
     }
 
@@ -250,6 +267,34 @@ public final class SkyCapitalMod implements ClientModInitializer {
         config.importAsked = true;
         config.save();
         tell("Skipped. Run /skycapital import any time to bring in your past trades.", ChatFormatting.GRAY);
+        return 1;
+    }
+
+    private int toggleHud(CommandContext<FabricClientCommandSource> ctx) {
+        config.hud = !config.hud;
+        config.save();
+        tell(config.hud ? "Session box on." : "Session box off. /skycapital hud turns it back on.", ChatFormatting.GRAY);
+        return 1;
+    }
+
+    private static final String[] CORNERS = {"tl", "tr", "br", "bl"};
+
+    private int moveHud(CommandContext<FabricClientCommandSource> ctx) {
+        int i = java.util.Arrays.asList(CORNERS).indexOf(config.hudCorner);
+        config.hudCorner = CORNERS[(i + 1) % CORNERS.length];
+        config.hud = true;
+        config.save();
+        tell("Session box moved. Run it again to keep moving it round the corners.", ChatFormatting.GRAY);
+        return 1;
+    }
+
+    private int resetSession(CommandContext<FabricClientCommandSource> ctx) {
+        if (!onHypixel()) {
+            tell("Join Hypixel first.", ChatFormatting.YELLOW);
+            return 1;
+        }
+        hud.start();
+        tell("New session started.", ChatFormatting.GRAY);
         return 1;
     }
 

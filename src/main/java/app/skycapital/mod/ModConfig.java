@@ -22,6 +22,9 @@ public final class ModConfig {
     public long trackingSince = 0;
     /** True once the player answered the "import your past trades?" question. */
     public boolean importAsked = false;
+    /** The in-game session box: shown, and which corner (tl, tr, bl, br). */
+    public boolean hud = true;
+    public String hudCorner = "tl";
 
     private transient Path file;
 
