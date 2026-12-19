@@ -22,7 +22,14 @@ public final class HudEditScreen extends Screen {
     private boolean dragging;
     private double grabDX, grabDY;
 
+    private final Screen parent;
+
     public HudEditScreen(ModConfig config, SessionHud hud) {
+        this(config, hud, null);
+    }
+
+    public HudEditScreen(ModConfig config, SessionHud hud, Screen parent) {
+        this.parent = parent;
         super(Component.literal("Move the SkyCapital box"));
         this.config = config;
         this.hud = hud;
@@ -99,7 +106,8 @@ public final class HudEditScreen extends Screen {
     public void onClose() {
         config.hud = true;
         config.save();
-        super.onClose();
+        if (parent != null) net.minecraft.client.Minecraft.getInstance().gui.setScreen(parent);
+        else super.onClose();
     }
 
     @Override
