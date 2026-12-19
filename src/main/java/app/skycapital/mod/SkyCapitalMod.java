@@ -61,14 +61,31 @@ public final class SkyCapitalMod implements ClientModInitializer {
     private net.minecraft.client.gui.screens.Screen openNext = null;
     private PriceTooltips tooltips;
 
+    private static SkyCapitalMod INSTANCE;
+    private UpdateCheck updateCheck;
+
+    static SkyCapitalMod instance() {
+        return INSTANCE;
+    }
+
+    ModConfig config() {
+        return config;
+    }
+
+    SessionHud hud() {
+        return hud;
+    }
+
     @Override
     public void onInitializeClient() {
+        INSTANCE = this;
         Path dir = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID);
         String version = FabricLoader.getInstance().getModContainer(MOD_ID)
             .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("dev");
         config = ModConfig.load(dir);
         uploader = new Uploader(config, dir, version);
         hud = new SessionHud(config, uploader);
+        updateCheck = new UpdateCheck(version);
         orderScreen = new OrderScreenReader(config, uploader);
         alerts = new AlertPoller(config, uploader, (kind, message) -> Minecraft.getInstance().execute(() -> {
             Minecraft m = Minecraft.getInstance();
@@ -83,6 +100,9 @@ public final class SkyCapitalMod implements ClientModInitializer {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
             if (onHypixel()) hud.start();
             else hud.stop();
+            if (onHypixel() && config.updateCheck) updateCheck.checkOnce().thenAccept(newer -> {
+                if (newer != null) client.execute(() -> announceUpdate(newer));
+            });
         }));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> hud.stop());
         uploader.onUnlinked(msg -> Minecraft.getInstance().execute(() -> tell(msg, ChatFormatting.RED)));
@@ -125,6 +145,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
                 .then(literal("link").then(argument("code", StringArgumentType.word()).executes(this::link)))
                 .then(literal("status").executes(this::status))
                 .then(literal("networth").executes(this::networth))
+                .then(literal("settings").executes(ctx -> { openNext = new SettingsScreen(null); return 1; }))
                 .then(literal("nw").executes(this::networth))
                 .then(literal("pause").executes(ctx -> setPaused(ctx, true)))
                 .then(literal("resume").executes(ctx -> setPaused(ctx, false)))
@@ -151,6 +172,15 @@ public final class SkyCapitalMod implements ClientModInitializer {
         return server != null && BazaarLines.isHypixel(server.ip);
     }
 
+    private static void announceUpdate(String newer) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        mc.player.sendSystemMessage(prefix()
+            .append(Component.literal("Version " + newer + " is out. ").withStyle(ChatFormatting.YELLOW))
+            .append(Component.literal("[Download]").withStyle(s -> s.withColor(ChatFormatting.AQUA).withUnderlined(true)
+                .withClickEvent(new net.minecraft.network.chat.ClickEvent.OpenUrl(java.net.URI.create(UpdateCheck.RELEASES_PAGE))))));
+    }
+
     private static void tell(String text, ChatFormatting colour) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
@@ -168,7 +198,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
 
     private int help(CommandContext<FabricClientCommandSource> ctx) {
         tell("Tracks your Bazaar and Auction House flips on skycapital.app. Read-only: it never clicks or trades for you.", ChatFormatting.GRAY);
-        tell("/skycapital link <code>  ·  networth  ·  status  ·  import  ·  hud  ·  hud move  ·  hud corner  ·  hud bazaar  ·  hud ah  ·  session reset  ·  alerts  ·  flips  ·  tooltips  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
+        tell("/skycapital link <code>  ·  settings  ·  networth  ·  status  ·  import  ·  hud  ·  hud move  ·  hud corner  ·  hud bazaar  ·  hud ah  ·  session reset  ·  alerts  ·  flips  ·  tooltips  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
         return 1;
     }
 

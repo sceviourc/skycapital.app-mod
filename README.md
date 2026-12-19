@@ -33,10 +33,14 @@ profit after tax).
 Click, claim, relist, buy, sell, open menus, or send anything to the game server.
 Automating Hypixel menus is against Hypixel's rules, and this mod doesn't do it.
 
+## Updates
+Once per launch, when you join Hypixel, the mod asks GitHub for the newest release and says so in chat if there is one. The request carries nothing about you. Turn it off in the settings screen.
+
 ## Commands
 | Command | What it does |
 | --- | --- |
 | `/skycapital link <code>` | Link to your account. Get the code on skycapital.app under Settings. |
+| `/skycapital settings` | Opens the settings screen (also in Mod Menu: Mods, SkyCapital.app, Configure). |
 | `/skycapital status` | Shows whether you're linked and how many trades are waiting. |
 | `/skycapital networth` (or `nw`) | Opens your SkyCapital net worth over the game: 1D/7D/30D chart, where it sits, most valuable items, this week's Bazaar flips and rank. Esc closes it. |
 | `/skycapital import` | Finds past trades in your logs and asks to import them. Safe to run again. |

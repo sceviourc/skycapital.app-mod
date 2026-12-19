@@ -43,6 +43,12 @@ tasks.processResources {
     }
 }
 
+// Mod Menu's API is compiled against small stand-ins (src/main/java/com/terraformersmc);
+// the real classes come from Mod Menu at runtime, so the stand-ins stay out of the jar.
+tasks.jar {
+    exclude("com/terraformersmc/**")
+}
+
 tasks.test {
     useJUnitPlatform()
 }

@@ -14,12 +14,16 @@
   "icon": "assets/skycapital/icon.png",
   "environment": "client",
   "entrypoints": {
-    "client": ["app.skycapital.mod.SkyCapitalMod"]
+    "client": ["app.skycapital.mod.SkyCapitalMod"],
+    "modmenu": ["app.skycapital.mod.ModMenuIntegration"]
   },
   "depends": {
     "fabricloader": ">=0.16.0",
     "fabric-api": "*",
     "minecraft": "~26.2",
     "java": ">=25"
+  },
+  "suggests": {
+    "modmenu": "*"
   }
 }
