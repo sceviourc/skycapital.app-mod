@@ -34,4 +34,14 @@ class BazaarLinesTest {
         assertFalse(BazaarLines.isHypixel("notHypixel.net"));
         assertFalse(BazaarLines.isHypixel(null));
     }
+
+    @Test
+    void formatsSessionNumbers() {
+        assertEquals("+2,418,630", SessionHud.signed(2_418_630));
+        assertEquals("-41,704", SessionHud.signed(-41_704));
+        assertEquals("+1.94M", SessionHud.compactSigned(1_949_999));
+        assertEquals("-950k", SessionHud.compactSigned(-950_000));
+        assertEquals("+812", SessionHud.compactSigned(812.9));
+        assertEquals("1h 15m", SessionHud.duration(75 * 60_000));
+    }
 }
