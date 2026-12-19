@@ -44,4 +44,11 @@ class BazaarLinesTest {
         assertEquals("+812", SessionHud.compactSigned(812.9));
         assertEquals("1h 15m", SessionHud.duration(75 * 60_000));
     }
+
+    @Test
+    void spotsTheOrdersScreen() {
+        assertTrue(OrderScreenReader.isOrdersTitle("Your Bazaar Orders"));
+        assertTrue(OrderScreenReader.isOrdersTitle("§8Co-op Bazaar Orders"));
+        assertFalse(OrderScreenReader.isOrdersTitle("Bazaar ➜ Farming"));
+    }
 }

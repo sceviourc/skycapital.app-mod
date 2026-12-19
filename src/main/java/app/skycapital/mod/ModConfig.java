@@ -25,6 +25,8 @@ public final class ModConfig {
     /** The in-game session box: shown, and which corner (tl, tr, bl, br). */
     public boolean hud = true;
     public String hudCorner = "tl";
+    /** In-game outbid alerts. */
+    public boolean alerts = true;
 
     private transient Path file;
 
