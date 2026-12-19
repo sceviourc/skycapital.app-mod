@@ -55,6 +55,8 @@ public final class SkyCapitalMod implements ClientModInitializer {
     /** Past trades found by the last scan, waiting for the player's yes. */
     private List<Uploader.Event> foundPast = null;
     private boolean importing = false;
+    /** A screen to open on the next tick (a command runs while chat is still closing). */
+    private net.minecraft.client.gui.screens.Screen openNext = null;
 
     @Override
     public void onInitializeClient() {
@@ -97,6 +99,10 @@ public final class SkyCapitalMod implements ClientModInitializer {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (openNext != null) {
+                client.gui.setScreen(openNext);
+                openNext = null;
+            }
             if (++ticks % FLUSH_EVERY_TICKS == 0) uploader.flush();
             hud.tick();
             orderScreen.tick(client);
@@ -109,6 +115,8 @@ public final class SkyCapitalMod implements ClientModInitializer {
                 .executes(this::help)
                 .then(literal("link").then(argument("code", StringArgumentType.word()).executes(this::link)))
                 .then(literal("status").executes(this::status))
+                .then(literal("networth").executes(this::networth))
+                .then(literal("nw").executes(this::networth))
                 .then(literal("pause").executes(ctx -> setPaused(ctx, true)))
                 .then(literal("resume").executes(ctx -> setPaused(ctx, false)))
                 .then(literal("unlink").executes(this::unlink))
@@ -146,7 +154,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
 
     private int help(CommandContext<FabricClientCommandSource> ctx) {
         tell("Tracks your Bazaar flips on skycapital.app. Read-only: it never clicks or trades for you.", ChatFormatting.GRAY);
-        tell("/skycapital link <code>  ·  status  ·  import  ·  hud  ·  hud move  ·  session reset  ·  alerts  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
+        tell("/skycapital link <code>  ·  networth  ·  status  ·  import  ·  hud  ·  hud move  ·  session reset  ·  alerts  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
         return 1;
     }
 
@@ -210,6 +218,15 @@ public final class SkyCapitalMod implements ClientModInitializer {
             tell("Linked" + (config.linkedTo != null ? " to " + config.linkedTo : "") + (config.paused ? ", paused" : "")
                 + ". " + uploader.pendingCount() + " trade(s) waiting to send.", ChatFormatting.GREEN);
         }
+        return 1;
+    }
+
+    private int networth(CommandContext<FabricClientCommandSource> ctx) {
+        if (!config.linked()) {
+            tell("Link first: get a code on skycapital.app (Settings), then /skycapital link <code>.", ChatFormatting.YELLOW);
+            return 1;
+        }
+        openNext = new NetworthScreen(config, uploader);
         return 1;
     }
 
