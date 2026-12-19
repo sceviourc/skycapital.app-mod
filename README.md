@@ -13,6 +13,9 @@ profit after tax).
   party, guild or DMs).
 - It keeps only lines that start with `[Bazaar] ` and describe a trade: order set up, filled,
   claimed, instant buy or sell, cancelled. Progress and error notices are dropped.
+- **Auction House:** it also keeps Hypixel's own auction notices about your trades ("You purchased ...",
+  "BIN Auction started for ...", "[Auction] ... bought ...", "You collected ... coins ..."). When one
+  of your flips sells, a chat line shows the profit after tax. `/skycapital flips` turns that line off.
 - It sends those lines in small batches to `https://api.skycapital.app` with your device token.
   If you're offline, they wait in `config/skycapital/pending.json`.
 - **Your Bazaar orders:** when you open your Bazaar orders screen yourself, it reads the order
@@ -20,8 +23,8 @@ profit after tax).
   includes fills that happened while you were offline. It never clicks in that screen.
 - **Session box:** a small in-game box with your Bazaar profit, per hour and flips since you joined.
 - **Outbid alerts:** a chat line when someone beats your buy order or sell offer price.
-- **Past trades:** after you link, it looks in your game's `logs` folder for older `[Bazaar]`
-  lines and asks once whether to import them. Only those lines are sent.
+- **Past trades:** after you link, it looks in your game's `logs` folder for older Bazaar and
+  Auction House trade lines and asks once whether to import them. Only those lines are sent.
 
 ## What it never does
 Click, claim, relist, buy, sell, open menus, or send anything to the game server.
@@ -37,6 +40,7 @@ Automating Hypixel menus is against Hypixel's rules, and this mod doesn't do it.
 | `/skycapital hud` / `hud move` | Turn the session box on or off, or move it to the next corner. |
 | `/skycapital session reset` | Start a new session in the box. |
 | `/skycapital alerts` | Turn outbid alerts on or off. |
+| `/skycapital flips` | Turn the "Flip logged" chat line for Auction House flips on or off. |
 | `/skycapital pause` / `resume` | Stop or restart sending. Trades are kept while paused. |
 | `/skycapital unlink` | Forget the link on this computer. |
 

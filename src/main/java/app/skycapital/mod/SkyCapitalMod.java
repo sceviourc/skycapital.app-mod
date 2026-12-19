@@ -36,7 +36,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * SkyCapital.app companion mod. Read-only by design: it listens to Hypixel's
- * "[Bazaar] ..." notices and sends them to the player's SkyCapital account. It
+ * "[Bazaar] ..." and Auction House trade notices and sends them to the
+ * player's SkyCapital account. It
  * never clicks, claims, relists or sends anything to the game server.
  */
 public final class SkyCapitalMod implements ClientModInitializer {
@@ -81,6 +82,9 @@ public final class SkyCapitalMod implements ClientModInitializer {
         }));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> hud.stop());
         uploader.onUnlinked(msg -> Minecraft.getInstance().execute(() -> tell(msg, ChatFormatting.RED)));
+        uploader.onMessage(msg -> Minecraft.getInstance().execute(() -> {
+            if (config.flipMessages) tell(msg, ChatFormatting.GREEN);
+        }));
 
         // GAME = server/system messages only. Player chat arrives on a different event and is never read.
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
@@ -125,6 +129,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
                     .then(literal("move").executes(this::moveHud)))
                 .then(literal("session").then(literal("reset").executes(this::resetSession)))
                 .then(literal("alerts").executes(this::toggleAlerts))
+                .then(literal("flips").executes(this::toggleFlipMessages))
                 .then(literal("import")
                     .executes(ctx -> { offerImport(true); return 1; })
                     .then(literal("confirm").executes(this::confirmImport))
@@ -153,8 +158,8 @@ public final class SkyCapitalMod implements ClientModInitializer {
     }
 
     private int help(CommandContext<FabricClientCommandSource> ctx) {
-        tell("Tracks your Bazaar flips on skycapital.app. Read-only: it never clicks or trades for you.", ChatFormatting.GRAY);
-        tell("/skycapital link <code>  ·  networth  ·  status  ·  import  ·  hud  ·  hud move  ·  session reset  ·  alerts  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
+        tell("Tracks your Bazaar and Auction House flips on skycapital.app. Read-only: it never clicks or trades for you.", ChatFormatting.GRAY);
+        tell("/skycapital link <code>  ·  networth  ·  status  ·  import  ·  hud  ·  hud move  ·  session reset  ·  alerts  ·  flips  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
         return 1;
     }
 
@@ -272,7 +277,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
                 .format(Instant.ofEpochMilli(found.get(0).at()).atZone(ZoneId.systemDefault()));
             if (mc.player == null) return;
             mc.player.sendSystemMessage(prefix().append(Component.literal(
-                "Found " + found.size() + " past Bazaar trades in your game logs"
+                "Found " + found.size() + " past Bazaar and Auction House trades in your game logs"
                     + (folders.size() > 1 ? " (this profile and " + (folders.size() - 1) + " other" + (folders.size() > 2 ? "s" : "") + ")" : "")
                     + ", since " + since + ". Import them? ")
                 .withStyle(ChatFormatting.WHITE)));
@@ -280,7 +285,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
                 .append(button("Import", "/skycapital import confirm", ChatFormatting.GREEN))
                 .append(Component.literal("  "))
                 .append(button("Not now", "/skycapital import skip", ChatFormatting.GRAY))
-                .append(Component.literal("  Only [Bazaar] lines are sent. You can do this later with /skycapital import.")
+                .append(Component.literal("  Only your Bazaar and Auction House trade lines are sent. You can do this later with /skycapital import.")
                     .withStyle(ChatFormatting.DARK_GRAY)));
         }));
     }
@@ -322,6 +327,13 @@ public final class SkyCapitalMod implements ClientModInitializer {
         config.alerts = !config.alerts;
         config.save();
         tell(config.alerts ? "Outbid alerts on." : "Outbid alerts off. /skycapital alerts turns them back on.", ChatFormatting.GRAY);
+        return 1;
+    }
+
+    private int toggleFlipMessages(CommandContext<FabricClientCommandSource> ctx) {
+        config.flipMessages = !config.flipMessages;
+        config.save();
+        tell(config.flipMessages ? "\"Flip logged\" messages on." : "\"Flip logged\" messages off. /skycapital flips turns them back on.", ChatFormatting.GRAY);
         return 1;
     }
 

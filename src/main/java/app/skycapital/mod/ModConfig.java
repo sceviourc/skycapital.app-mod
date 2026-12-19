@@ -27,6 +27,8 @@ public final class ModConfig {
     public String hudCorner = "tl";
     /** In-game outbid alerts. */
     public boolean alerts = true;
+    /** "Flip logged" chat line when an Auction House flip sells. */
+    public boolean flipMessages = true;
 
     private transient Path file;
 

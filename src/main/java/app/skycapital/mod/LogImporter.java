@@ -23,8 +23,9 @@ import java.util.zip.GZIPInputStream;
 /**
  * Finds the player's past Bazaar trades in Minecraft's own log files
  * (logs/latest.log and the dated .log.gz archives), so flips from before the
- * mod was installed can be imported once. Only "[Bazaar] " trade lines are kept
- * (same filter as live tracking); nothing else in the logs leaves the computer.
+ * mod was installed can be imported once. Only Bazaar and Auction House trade
+ * lines are kept (same filter as live tracking, BazaarLines.tradeLine); nothing
+ * else in the logs leaves the computer.
  */
 public final class LogImporter {
     /** "[04:47:31] [Render thread/INFO]: [CHAT] [Bazaar] Bought 1x ..." (some setups add "[System] "). */

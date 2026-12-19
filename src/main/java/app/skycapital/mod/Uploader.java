@@ -50,6 +50,8 @@ public final class Uploader {
     private final String userAgent;
     /** Called (off-thread) when the server says the link was removed. */
     private Consumer<String> onUnlinked = msg -> {};
+    /** Called (off-thread) with messages the server sends back, like "Flip logged: ...". */
+    private Consumer<String> onMessage = msg -> {};
 
     public Uploader(ModConfig config, Path dir, String modVersion) {
         this.config = config;
@@ -60,6 +62,10 @@ public final class Uploader {
 
     public void onUnlinked(Consumer<String> handler) {
         this.onUnlinked = handler;
+    }
+
+    public void onMessage(Consumer<String> handler) {
+        this.onMessage = handler;
     }
 
     public synchronized void add(Event e) {
@@ -98,6 +104,7 @@ public final class Uploader {
                         savePending();
                     }
                 }
+                if (res.statusCode() == 200) showMessages(res.body());
             } finally {
                 sending.set(false);
             }
@@ -119,6 +126,18 @@ public final class Uploader {
             }));
         }
         return chain;
+    }
+
+    private void showMessages(String body) {
+        try {
+            JsonObject json = GSON.fromJson(body, JsonObject.class);
+            if (json == null || !json.has("messages") || !json.get("messages").isJsonArray()) return;
+            for (var el : json.getAsJsonArray("messages")) {
+                if (el.isJsonPrimitive()) onMessage.accept(el.getAsString());
+            }
+        } catch (RuntimeException e) {
+            SkyCapitalMod.LOG.debug("SkyCapital: bad events response", e);
+        }
     }
 
     private static JsonObject eventsBody(List<Event> batch) {
