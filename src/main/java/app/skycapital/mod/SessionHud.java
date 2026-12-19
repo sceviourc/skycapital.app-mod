@@ -82,41 +82,71 @@ public final class SessionHud implements HudElement {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker delta) {
-        Minecraft mc = Minecraft.getInstance();
         if (sessionStart == 0 || !config.hud || !config.linked()) return;
-        long elapsed = System.currentTimeMillis() - sessionStart;
-        List<Line> lines = List.of(
+        // The drag screen draws its own copy.
+        if (Minecraft.getInstance().gui.screen() instanceof HudEditScreen) return;
+        Font font = Minecraft.getInstance().font;
+        List<Line> lines = lines();
+        int[] size = size(font, lines);
+        int[] pos = position(g.guiWidth(), g.guiHeight(), size[0], size[1]);
+        draw(g, font, lines, pos[0], pos[1], size[0], size[1], 0x90000000);
+    }
+
+    /** The box's lines right now (shows placeholders before the first numbers arrive). */
+    List<Line> lines() {
+        long elapsed = sessionStart == 0 ? 0 : System.currentTimeMillis() - sessionStart;
+        return List.of(
             new Line(new Part("SkyCapital.app", GOLD), new Part(" · this session", GRAY)),
             new Line(new Part("Bazaar profit ", WHITE), loaded ? new Part(signed(profit), tone(profit)) : new Part("…", GRAY)),
             new Line(new Part("Per hour ", WHITE),
                 loaded && elapsed >= 5 * 60_000 ? new Part(compactSigned(profit * 3_600_000.0 / elapsed), tone(profit)) : new Part("—", GRAY),
                 new Part(" · " + duration(elapsed), GRAY)),
             new Line(new Part("Flips ", WHITE), new Part(loaded ? String.valueOf(flips) : "…", WHITE)));
+    }
 
-        Font font = mc.font;
-        int pad = 4, gap = 2;
+    private static final int PAD = 4, GAP = 2;
+
+    static int[] size(Font font, List<Line> lines) {
         int w = 0;
         for (Line l : lines) w = Math.max(w, l.width(font));
-        int h = lines.size() * (font.lineHeight + gap) - gap;
-        int boxW = w + pad * 2, boxH = h + pad * 2;
-        String corner = config.hudCorner == null ? "tl" : config.hudCorner;
-        int x = corner.endsWith("r") ? g.guiWidth() - boxW - 4 : 4;
-        int y = corner.startsWith("b") ? g.guiHeight() - boxH - 40 : 4;
-        g.fill(x, y, x + boxW, y + boxH, 0x90000000);
-        int ty = y + pad;
+        int h = lines.size() * (font.lineHeight + GAP) - GAP;
+        return new int[] {w + PAD * 2, h + PAD * 2};
+    }
+
+    /** Top-left of the box: where you dragged it, else the chosen corner. Always kept on screen. */
+    int[] position(int screenW, int screenH, int boxW, int boxH) {
+        int x, y;
+        if (config.hudX != null && config.hudY != null) {
+            x = (int) Math.round(config.hudX * screenW);
+            y = (int) Math.round(config.hudY * screenH);
+        } else {
+            String corner = config.hudCorner == null ? "tl" : config.hudCorner;
+            x = corner.endsWith("r") ? screenW - boxW - 4 : 4;
+            y = corner.startsWith("b") ? screenH - boxH - 40 : 4;
+        }
+        return new int[] {clamp(x, 0, screenW - boxW), clamp(y, 0, screenH - boxH)};
+    }
+
+    static int clamp(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(v, Math.max(lo, hi)));
+    }
+
+    static void draw(GuiGraphicsExtractor g, Font font, List<Line> lines, int x, int y, int boxW, int boxH, int background) {
+        g.fill(x, y, x + boxW, y + boxH, background);
+        int ty = y + PAD;
         for (Line l : lines) {
-            int tx = x + pad;
+            int tx = x + PAD;
             for (Part p : l.parts()) {
                 g.text(font, p.text(), tx, ty, p.colour(), true);
                 tx += font.width(p.text());
             }
-            ty += font.lineHeight + gap;
+            ty += font.lineHeight + GAP;
         }
     }
 
-    private record Part(String text, int colour) {}
+    record Part(String text, int colour) {}
 
-    private record Line(Part... parts) {
+    record Line(Part... parts) {
         int width(Font font) {
             int w = 0;
             for (Part p : parts) w += font.width(p.text());

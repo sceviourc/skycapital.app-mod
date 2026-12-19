@@ -131,7 +131,8 @@ public final class SkyCapitalMod implements ClientModInitializer {
                 .then(literal("unlink").executes(this::unlink))
                 .then(literal("hud")
                     .executes(this::toggleHud)
-                    .then(literal("move").executes(this::moveHud)))
+                    .then(literal("move").executes(this::moveHud))
+                    .then(literal("corner").executes(this::cornerHud)))
                 .then(literal("session").then(literal("reset").executes(this::resetSession)))
                 .then(literal("alerts").executes(this::toggleAlerts))
                 .then(literal("flips").executes(this::toggleFlipMessages))
@@ -165,7 +166,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
 
     private int help(CommandContext<FabricClientCommandSource> ctx) {
         tell("Tracks your Bazaar and Auction House flips on skycapital.app. Read-only: it never clicks or trades for you.", ChatFormatting.GRAY);
-        tell("/skycapital link <code>  ·  networth  ·  status  ·  import  ·  hud  ·  hud move  ·  session reset  ·  alerts  ·  flips  ·  tooltips  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
+        tell("/skycapital link <code>  ·  networth  ·  status  ·  import  ·  hud  ·  hud move  ·  hud corner  ·  session reset  ·  alerts  ·  flips  ·  tooltips  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
         return 1;
     }
 
@@ -359,12 +360,21 @@ public final class SkyCapitalMod implements ClientModInitializer {
 
     private static final String[] CORNERS = {"tl", "tr", "br", "bl"};
 
+    /** Opens the drag screen. */
     private int moveHud(CommandContext<FabricClientCommandSource> ctx) {
+        openNext = new HudEditScreen(config, hud);
+        return 1;
+    }
+
+    /** Snaps the box to the next corner (the old way, still handy). */
+    private int cornerHud(CommandContext<FabricClientCommandSource> ctx) {
         int i = java.util.Arrays.asList(CORNERS).indexOf(config.hudCorner);
         config.hudCorner = CORNERS[(i + 1) % CORNERS.length];
+        config.hudX = null;
+        config.hudY = null;
         config.hud = true;
         config.save();
-        tell("Session box moved. Run it again to keep moving it round the corners.", ChatFormatting.GRAY);
+        tell("Session box moved to the next corner. /skycapital hud move lets you drag it anywhere.", ChatFormatting.GRAY);
         return 1;
     }
 

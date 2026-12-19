@@ -25,6 +25,9 @@ public final class ModConfig {
     /** The in-game session box: shown, and which corner (tl, tr, bl, br). */
     public boolean hud = true;
     public String hudCorner = "tl";
+    /** Where you dragged the box: its top-left as a share of the screen (0..1). Null = use hudCorner. */
+    public Double hudX = null;
+    public Double hudY = null;
     /** In-game outbid alerts. */
     public boolean alerts = true;
     /** "Flip logged" chat line when an Auction House flip sells. */
