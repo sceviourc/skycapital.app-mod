@@ -28,6 +28,9 @@ public final class ModConfig {
     /** Where you dragged the box: its top-left as a share of the screen (0..1). Null = use hudCorner. */
     public Double hudX = null;
     public Double hudY = null;
+    /** Which sections the session box shows. */
+    public boolean hudBazaar = true;
+    public boolean hudAuction = true;
     /** In-game outbid alerts. */
     public boolean alerts = true;
     /** "Flip logged" chat line when an Auction House flip sells. */
