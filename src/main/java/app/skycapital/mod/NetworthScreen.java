@@ -19,7 +19,7 @@ import net.minecraft.network.chat.Component;
 /**
  * /skycapital networth: a read-only SkyCapital panel over the game. Net worth
  * with a 1D/7D/30D chart, where it sits, most valuable items and this week's
- * Bazaar flips. Same data the free site shows on Home. Esc closes it.
+ * Bazaar and Auction House flips. Same data the free site shows on Home. Esc closes it.
  */
 public final class NetworthScreen extends Screen {
     private static final String[] WINDOWS = {"1d", "7d", "30d"};
@@ -37,7 +37,8 @@ public final class NetworthScreen extends Screen {
     record Window(Long change, Double pct, long[] points) {}
 
     record Data(String name, String profile, long total, List<Row> categories, List<Row> topItems,
-                java.util.Map<String, Window> windows, long weekProfit, int weekFlips, Integer rank, Integer of, long updatedAt) {}
+                java.util.Map<String, Window> windows, long weekProfit, int weekFlips, Long ahProfit, Integer ahFlips,
+                Integer rank, Integer of, long updatedAt) {}
 
     record Row(String label, long value) {}
 
@@ -91,6 +92,8 @@ public final class NetworthScreen extends Screen {
             windows,
             week == null ? 0 : week.get("bazaarProfit").getAsLong(),
             week == null ? 0 : week.get("bazaarFlips").getAsInt(),
+            week == null || !week.has("auctionProfit") || week.get("auctionProfit").isJsonNull() ? null : week.get("auctionProfit").getAsLong(),
+            week == null || !week.has("auctionFlips") || week.get("auctionFlips").isJsonNull() ? null : week.get("auctionFlips").getAsInt(),
             rank == null || rank.isJsonNull() ? null : rank.getAsJsonObject().get("rank").getAsInt(),
             rank == null || rank.isJsonNull() ? null : rank.getAsJsonObject().get("of").getAsInt(),
             j.has("updatedAt") ? j.get("updatedAt").getAsLong() : System.currentTimeMillis());
@@ -123,8 +126,8 @@ public final class NetworthScreen extends Screen {
             tabs.add(addRenderableWidget(b));
             bx += 32;
         }
-        addRenderableWidget(Button.builder(Component.literal("Open on SkyCapital"),
-            ConfirmLinkScreen.confirmLink(this, "https://skycapital.app/home")).bounds(px + pw - 10 - 110, py + ph - 24, 110, 16).build());
+        addRenderableWidget(Button.builder(Component.literal("Open on skycapital.app"),
+            ConfirmLinkScreen.confirmLink(this, "https://skycapital.app/home")).bounds(px + pw - 10 - 124, py + ph - 24, 124, 16).build());
         select(window);
     }
 
@@ -205,6 +208,12 @@ public final class NetworthScreen extends Screen {
         int wi = 0;
         statRow(g, f, "Bazaar profit", Fmt.compactSigned(d.weekProfit()), d.weekProfit() > 0 ? GREEN : d.weekProfit() < 0 ? RED : TEXT, c3, rowY + (wi++) * step, colW);
         statRow(g, f, "Bazaar flips", String.valueOf(d.weekFlips()), TEXT, c3, rowY + (wi++) * step, colW);
+        if (d.ahProfit() != null && wi < maxRows) {
+            statRow(g, f, "Auction profit", Fmt.compactSigned(d.ahProfit()), d.ahProfit() > 0 ? GREEN : d.ahProfit() < 0 ? RED : TEXT, c3, rowY + (wi++) * step, colW);
+        }
+        if (d.ahFlips() != null && wi < maxRows) {
+            statRow(g, f, "Auction flips", String.valueOf(d.ahFlips()), TEXT, c3, rowY + (wi++) * step, colW);
+        }
         if (d.rank() != null && wi < maxRows) {
             statRow(g, f, "Net worth rank", "#" + String.format(Locale.ENGLISH, "%,d", d.rank()), TEXT, c3, rowY + (wi++) * step, colW);
             if (wi < maxRows) {
@@ -214,8 +223,15 @@ public final class NetworthScreen extends Screen {
         }
 
         long mins = Math.max(0, (System.currentTimeMillis() - d.updatedAt()) / 60_000);
-        g.text(f, "Updated " + (mins < 1 ? "just now" : mins + " min ago") + " from skycapital.app", x, py + ph - 20, MUTED, true);
+        g.text(f, "Updated " + ago(mins), x, py + ph - 20, MUTED, true);
         super.extractRenderState(g, mouseX, mouseY, delta);
+    }
+
+    /** "just now", "4 min ago", "2 h ago". */
+    static String ago(long mins) {
+        if (mins < 1) return "just now";
+        if (mins < 60) return mins + " min ago";
+        return (mins / 60) + " h ago";
     }
 
     private static void statRow(GuiGraphicsExtractor g, Font f, String label, String value, int colour, int x, int y, int w) {
