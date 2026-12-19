@@ -26,6 +26,8 @@ public final class SessionHud implements HudElement {
     private volatile long sessionStart = 0;
     private volatile long profit = 0;
     private volatile int flips = 0;
+    private volatile long sold = 0;
+    private volatile int sales = 0;
     private volatile boolean loaded = false;
     private volatile long nextFetch = 0;
     private volatile boolean fetching = false;
@@ -40,6 +42,8 @@ public final class SessionHud implements HudElement {
         sessionStart = System.currentTimeMillis();
         profit = 0;
         flips = 0;
+        sold = 0;
+        sales = 0;
         loaded = false;
         nextFetch = sessionStart + 5_000;
     }
@@ -71,6 +75,8 @@ public final class SessionHud implements HudElement {
                 JsonObject json = JsonParser.parseString(res.body()).getAsJsonObject();
                 profit = json.get("profit").getAsLong();
                 flips = json.get("flips").getAsInt();
+                sold = json.has("sold") ? json.get("sold").getAsLong() : 0;
+                sales = json.has("sales") ? json.get("sales").getAsInt() : 0;
                 loaded = true;
             } catch (RuntimeException e) {
                 SkyCapitalMod.LOG.debug("SkyCapital: bad session response", e);
@@ -101,7 +107,9 @@ public final class SessionHud implements HudElement {
             new Line(new Part("Per hour ", WHITE),
                 loaded && elapsed >= 5 * 60_000 ? new Part(compactSigned(profit * 3_600_000.0 / elapsed), tone(profit)) : new Part("—", GRAY),
                 new Part(" · " + duration(elapsed), GRAY)),
-            new Line(new Part("Flips ", WHITE), new Part(loaded ? String.valueOf(flips) : "…", WHITE)));
+            new Line(new Part("Flips ", WHITE), new Part(loaded ? String.valueOf(flips) : "…", WHITE)),
+            new Line(new Part("Sold ", WHITE), loaded ? new Part(compactSigned(sold).replace("+", ""), WHITE) : new Part("…", GRAY),
+                new Part(loaded ? " · " + sales + (sales == 1 ? " sale" : " sales") : "", GRAY)));
     }
 
     private static final int PAD = 4, GAP = 2;
