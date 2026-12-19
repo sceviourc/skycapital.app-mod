@@ -159,7 +159,17 @@ public final class SkyCapitalMod implements ClientModInitializer {
         body.addProperty("mcUuid", uuid == null ? null : uuid.toString());
         body.addProperty("mcName", mc.getUser().getName());
         tell("Linking...", ChatFormatting.GRAY);
-        uploader.post("/mod/link", body, null).whenComplete((res, err) -> mc.execute(() -> {
+        // Prove the account the way servers do: tell Mojang we're "joining" a made-up server id, and
+        // SkyCapital asks Mojang if we did. The login token goes only to Mojang, never to SkyCapital.
+        String serverId = new java.math.BigInteger(1, java.security.SecureRandom.getSeed(16)).toString(16);
+        CompletableFuture.runAsync(() -> {
+            try {
+                mc.services().sessionService().joinServer(mc.getUser().getProfileId(), mc.getUser().getAccessToken(), serverId);
+                body.addProperty("serverId", serverId);
+            } catch (Exception e) {
+                LOG.info("SkyCapital: Mojang check skipped ({})", e.getMessage());
+            }
+        }).thenCompose(v -> uploader.post("/mod/link", body, null)).whenComplete((res, err) -> mc.execute(() -> {
             if (err != null) {
                 tell("Couldn't reach SkyCapital. Try again in a minute.", ChatFormatting.RED);
                 return;
@@ -175,6 +185,13 @@ public final class SkyCapitalMod implements ClientModInitializer {
                 config.paused = false;
                 config.save();
                 tell("Linked" + (config.linkedTo != null ? " to " + config.linkedTo : "") + ". Your Bazaar trades will show on SkyCapital.", ChatFormatting.GREEN);
+                boolean verified = json.has("verified") && json.get("verified").getAsBoolean();
+                String placed = json.has("placed") && !json.get("placed").isJsonNull() ? json.get("placed").getAsString() : "";
+                if (verified && ("primary".equals(placed) || "extra".equals(placed))) {
+                    tell("Account verified with Mojang and added to your SkyCapital account.", ChatFormatting.GREEN);
+                } else if (verified && "full".equals(placed)) {
+                    tell("Account verified, but your SkyCapital account already has the most Minecraft accounts it can hold.", ChatFormatting.YELLOW);
+                }
                 uploader.flush();
                 if (!config.importAsked) offerImport(false);
             } catch (RuntimeException e) {
