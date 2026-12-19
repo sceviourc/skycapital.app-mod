@@ -47,6 +47,8 @@ public final class SkyCapitalMod implements ClientModInitializer {
     private ModConfig config;
     private Uploader uploader;
     private SessionHud hud;
+    private OrderScreenReader orderScreen;
+    private AlertPoller alerts;
     private int ticks;
     private long repeatSecond = -1;
     private final java.util.Map<String, Integer> repeats = new java.util.HashMap<>();
@@ -62,6 +64,14 @@ public final class SkyCapitalMod implements ClientModInitializer {
         config = ModConfig.load(dir);
         uploader = new Uploader(config, dir, version);
         hud = new SessionHud(config, uploader);
+        orderScreen = new OrderScreenReader(config, uploader);
+        alerts = new AlertPoller(config, uploader, (kind, message) -> Minecraft.getInstance().execute(() -> {
+            Minecraft m = Minecraft.getInstance();
+            if (m.player == null) return;
+            ChatFormatting tag = "outbid".equals(kind) ? ChatFormatting.RED : ChatFormatting.GREEN;
+            m.player.sendSystemMessage(prefix().append(Component.literal("outbid".equals(kind) ? "Outbid " : "").withStyle(tag))
+                .append(Component.literal(message.startsWith("Outbid ") ? message.substring(7) : message).withStyle(ChatFormatting.WHITE)));
+        }));
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "session"), hud);
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
             if (onHypixel()) hud.start();
@@ -89,6 +99,8 @@ public final class SkyCapitalMod implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (++ticks % FLUSH_EVERY_TICKS == 0) uploader.flush();
             hud.tick();
+            orderScreen.tick(client);
+            if (ticks % 20 == 0) alerts.tick(onHypixel());
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> uploader.flush());
 
@@ -104,6 +116,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
                     .executes(this::toggleHud)
                     .then(literal("move").executes(this::moveHud)))
                 .then(literal("session").then(literal("reset").executes(this::resetSession)))
+                .then(literal("alerts").executes(this::toggleAlerts))
                 .then(literal("import")
                     .executes(ctx -> { offerImport(true); return 1; })
                     .then(literal("confirm").executes(this::confirmImport))
@@ -133,7 +146,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
 
     private int help(CommandContext<FabricClientCommandSource> ctx) {
         tell("Tracks your Bazaar flips on skycapital.app. Read-only: it never clicks or trades for you.", ChatFormatting.GRAY);
-        tell("/skycapital link <code>  ·  status  ·  import  ·  hud  ·  hud move  ·  session reset  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
+        tell("/skycapital link <code>  ·  status  ·  import  ·  hud  ·  hud move  ·  session reset  ·  alerts  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
         return 1;
     }
 
@@ -267,6 +280,13 @@ public final class SkyCapitalMod implements ClientModInitializer {
         config.importAsked = true;
         config.save();
         tell("Skipped. Run /skycapital import any time to bring in your past trades.", ChatFormatting.GRAY);
+        return 1;
+    }
+
+    private int toggleAlerts(CommandContext<FabricClientCommandSource> ctx) {
+        config.alerts = !config.alerts;
+        config.save();
+        tell(config.alerts ? "Outbid alerts on." : "Outbid alerts off. /skycapital alerts turns them back on.", ChatFormatting.GRAY);
         return 1;
     }
 
