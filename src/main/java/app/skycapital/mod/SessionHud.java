@@ -19,11 +19,15 @@ public final class SessionHud implements HudElement {
     private static final long REFRESH_MS = 30_000;
     /** After a trade line, wait for the uploader (every 10s) before asking again. */
     private static final long AFTER_TRADE_MS = 12_000;
+    /** Back on Hypixel within this long: still the same session. */
+    static final long KEEP_MS = 5 * 60_000;
     private static final int GOLD = 0xFFFFAA00, GRAY = 0xFFAAAAAA, WHITE = 0xFFFFFFFF, GREEN = 0xFF55FF55, RED = 0xFFFF5555;
 
     private final ModConfig config;
     private final Uploader uploader;
     private volatile long sessionStart = 0;
+    /** When the player left Hypixel; 0 while on it. */
+    private volatile long leftAt = 0;
     private volatile long profit = 0;
     private volatile int flips = 0;
     private volatile long sold = 0;
@@ -39,9 +43,30 @@ public final class SessionHud implements HudElement {
         this.uploader = uploader;
     }
 
-    /** Joined Hypixel: a new session starts. */
+    /**
+     * Minecraft reports a "join" on every island and lobby change, not only at login, so an
+     * open session carries on. So does one the player left moments ago (a kick or a restart).
+     */
+    public void join() {
+        join(System.currentTimeMillis());
+    }
+
+    void join(long now) {
+        if (sessionStart > 0 && (leftAt == 0 || now - leftAt < KEEP_MS)) {
+            leftAt = 0;
+            return;
+        }
+        start(now);
+    }
+
+    /** Starts a new session from zero. */
     public void start() {
-        sessionStart = System.currentTimeMillis();
+        start(System.currentTimeMillis());
+    }
+
+    private void start(long now) {
+        sessionStart = now;
+        leftAt = 0;
         profit = 0;
         flips = 0;
         sold = 0;
@@ -52,13 +77,21 @@ public final class SessionHud implements HudElement {
         nextFetch = sessionStart + 5_000;
     }
 
-    /** Left the server. */
-    public void stop() {
-        sessionStart = 0;
+    /** Left Hypixel: the box hides, and the session ends unless the player is back within KEEP_MS. */
+    public void leave() {
+        leave(System.currentTimeMillis());
     }
 
-    public boolean running() {
-        return sessionStart > 0;
+    void leave(long now) {
+        if (sessionStart > 0 && leftAt == 0) leftAt = now;
+    }
+
+    boolean running() {
+        return sessionStart > 0 && leftAt == 0;
+    }
+
+    long sessionStart() {
+        return sessionStart;
     }
 
     /** A Bazaar trade just happened: refresh soon. */
@@ -69,7 +102,7 @@ public final class SessionHud implements HudElement {
     /** Called every tick. */
     public void tick() {
         long now = System.currentTimeMillis();
-        if (sessionStart == 0 || !config.hud || !config.linked() || fetching || now < nextFetch) return;
+        if (!running() || !config.hud || !config.linked() || fetching || now < nextFetch) return;
         fetching = true;
         nextFetch = now + REFRESH_MS;
         long since = sessionStart;
@@ -94,7 +127,7 @@ public final class SessionHud implements HudElement {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker delta) {
-        if (sessionStart == 0 || !config.hud || !config.linked()) return;
+        if (!running() || !config.hud || !config.linked()) return;
         // The drag screen draws its own copy.
         if (Minecraft.getInstance().gui.screen() instanceof HudEditScreen) return;
         Font font = Minecraft.getInstance().font;

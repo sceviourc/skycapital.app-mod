@@ -98,8 +98,8 @@ public final class SkyCapitalMod implements ClientModInitializer {
         ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> tooltips.onTooltip(stack, lines));
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "session"), hud);
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
-            if (onHypixel()) hud.start();
-            else hud.stop();
+            if (onHypixel()) hud.join();
+            else hud.leave();
             if (onHypixel() && !config.linked() && !config.welcomed) {
                 // A few seconds in, so the lobby's own join messages don't bury it.
                 CompletableFuture.delayedExecutor(5, java.util.concurrent.TimeUnit.SECONDS).execute(() -> client.execute(this::welcome));
@@ -108,7 +108,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
                 if (newer != null) client.execute(() -> announceUpdate(newer));
             });
         }));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> hud.stop());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> hud.leave());
         uploader.onUnlinked(msg -> Minecraft.getInstance().execute(() -> tell(msg, ChatFormatting.RED)));
         uploader.onMessage(msg -> Minecraft.getInstance().execute(() -> {
             if (config.flipMessages) tell(msg, ChatFormatting.GREEN);
@@ -229,6 +229,10 @@ public final class SkyCapitalMod implements ClientModInitializer {
         }).thenCompose(v -> uploader.post("/mod/link", body, null)).whenComplete((res, err) -> mc.execute(() -> {
             if (err != null) {
                 tell("Couldn't reach SkyCapital. Try again in a minute.", ChatFormatting.RED);
+                return;
+            }
+            if (res.statusCode() >= 500 || res.statusCode() == 429) {
+                tell("SkyCapital isn't answering right now. Try the same code again in a minute.", ChatFormatting.RED);
                 return;
             }
             if (res.statusCode() != 200) {
@@ -409,7 +413,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
      */
     private void offerImport(boolean asked) {
         if (!config.linked()) {
-            tell("Link first: /skycapital link <code>.", ChatFormatting.YELLOW);
+            tell("Link first: type /skycapital link.", ChatFormatting.YELLOW);
             return;
         }
         if (importing) {

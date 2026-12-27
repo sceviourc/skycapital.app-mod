@@ -78,6 +78,10 @@ public final class Uploader {
         return pending.size();
     }
 
+    boolean sending() {
+        return sending.get();
+    }
+
     /** Sends the next batch if linked, not paused and nothing is in flight. */
     public void flush() {
         if (!config.linked() || config.paused) return;
@@ -90,15 +94,7 @@ public final class Uploader {
         post("/mod/bazaar-events", body, config.token).whenComplete((res, err) -> {
             try {
                 if (err != null) return; // offline: keep and retry later
-                if (res.statusCode() == 401) {
-                    config.token = null;
-                    config.linkedTo = null;
-                    config.save();
-                    onUnlinked.accept("SkyCapital unlinked this mod. Run /skycapital link with a new code.");
-                    return;
-                }
-                // 2xx: stored. 4xx other than 401: the server rejected the batch for good, so drop it.
-                if (res.statusCode() < 500 && res.statusCode() != 429) {
+                if (isDone(res.statusCode())) {
                     synchronized (this) {
                         pending.removeAll(batch);
                         savePending();
@@ -109,6 +105,40 @@ public final class Uploader {
                 sending.set(false);
             }
         });
+    }
+
+    /**
+     * Whether a batch can leave the queue: stored (2xx), or refused by SkyCapital as unreadable, which
+     * sending again can't fix. Anything else keeps the trades. That includes 401, 403 and 404: while the
+     * site is down or being updated, the servers in front of it answer with those.
+     */
+    static boolean isDone(int status) {
+        return (status >= 200 && status < 300) || status == 400 || status == 413 || status == 422;
+    }
+
+    /** True when SkyCapital itself says this mod's link was removed, not just any 401 on the way there. */
+    static boolean isUnlinked(int status, String body) {
+        if (status != 401 || body == null) return false;
+        try {
+            JsonObject json = GSON.fromJson(body, JsonObject.class);
+            String error = json != null && json.has("error") ? json.get("error").getAsString() : "";
+            // The second is its answer to a token that isn't one of ours (a damaged config file).
+            return error.equals("unlinked") || error.equals("link the mod first");
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** The link was removed on the site: forget it here too, and say so once. Unsent trades are kept. */
+    private void forgetLink(String token) {
+        synchronized (this) {
+            // An answer to an older token must not undo a newer link.
+            if (token == null || !token.equals(config.token)) return;
+            config.token = null;
+            config.linkedTo = null;
+            config.save();
+        }
+        onUnlinked.accept("This mod was unlinked on SkyCapital. Type /skycapital link to link it again.");
     }
 
     /**
@@ -161,8 +191,7 @@ public final class Uploader {
             .timeout(Duration.ofSeconds(15))
             .header("User-Agent", userAgent)
             .GET();
-        if (token != null) req.header("Authorization", "Bearer " + token);
-        return http.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        return send(req, token);
     }
 
     public CompletableFuture<HttpResponse<String>> post(String path, JsonObject body, String token) {
@@ -171,15 +200,27 @@ public final class Uploader {
             .header("Content-Type", "application/json")
             .header("User-Agent", userAgent)
             .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body), StandardCharsets.UTF_8));
-        if (token != null) req.header("Authorization", "Bearer " + token);
-        return http.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        return send(req, token);
+    }
+
+    private CompletableFuture<HttpResponse<String>> send(HttpRequest.Builder req, String token) {
+        try {
+            if (token != null) req.header("Authorization", "Bearer " + token);
+            return http.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)).thenApply(res -> {
+                if (isUnlinked(res.statusCode(), res.body())) forgetLink(token);
+                return res;
+            });
+        } catch (RuntimeException e) {
+            // A token someone edited by hand can't be sent; callers run on the game thread, so never throw there.
+            return CompletableFuture.failedFuture(e);
+        }
     }
 
     private void loadPending() {
         try {
             if (!Files.exists(pendingFile)) return;
             List<Event> saved = GSON.fromJson(Files.readString(pendingFile, StandardCharsets.UTF_8), new TypeToken<List<Event>>() {}.getType());
-            if (saved != null) pending.addAll(saved);
+            if (saved != null) for (Event e : saved) if (e != null && e.line() != null) pending.add(e);
         } catch (IOException | RuntimeException e) {
             SkyCapitalMod.LOG.warn("SkyCapital: couldn't read unsent trades", e);
         }
@@ -187,8 +228,7 @@ public final class Uploader {
 
     private void savePending() {
         try {
-            Files.createDirectories(pendingFile.getParent());
-            Files.writeString(pendingFile, GSON.toJson(pending), StandardCharsets.UTF_8);
+            SafeFiles.write(pendingFile, GSON.toJson(pending));
         } catch (IOException e) {
             SkyCapitalMod.LOG.warn("SkyCapital: couldn't save unsent trades", e);
         }
