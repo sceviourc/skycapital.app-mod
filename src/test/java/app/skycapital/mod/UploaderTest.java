@@ -162,7 +162,10 @@ class UploaderTest {
         reply = "{\"prices\":{\"COAL\":{\"bazaar\":{\"instaBuy\":5,\"instaSell\":4}}}}";
         tooltips.price("COAL", "Coal", t);
         tooltips.tick(t);
+        tooltips.price("COAL", "Coal", t); // still hovering while the answer is on its way
         waitFor(tooltips, 1);
+        tooltips.tick(t + PriceTooltips.GAP_MS);
+        assertEquals(1, requests.size(), "an item is asked for once");
         JsonObject price = tooltips.price("COAL", "Coal", System.currentTimeMillis());
         assertEquals(5, price.getAsJsonObject("bazaar").get("instaBuy").getAsInt());
 
