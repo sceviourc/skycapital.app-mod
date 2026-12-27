@@ -158,6 +158,15 @@ public final class Uploader {
         return chain;
     }
 
+    /**
+     * Tells SkyCapital this computer gave its token up, so it stops working and leaves the list in
+     * Settings. Best effort: if the site can't be reached, the player can still unlink it there.
+     */
+    public void revoke(String token) {
+        if (token == null || token.isBlank()) return;
+        post("/mod/unlink", new JsonObject(), token).exceptionally(e -> null);
+    }
+
     private void showMessages(String body) {
         try {
             JsonObject json = GSON.fromJson(body, JsonObject.class);

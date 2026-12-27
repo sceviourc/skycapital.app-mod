@@ -3,7 +3,7 @@
   "id": "skycapital",
   "version": "${version}",
   "name": "SkyCapital.app",
-  "description": "Tracks your Hypixel SkyBlock Bazaar flips on skycapital.app. Read-only: it only reads Hypixel's [Bazaar] chat notices and sends those lines to your linked SkyCapital account. It never clicks, trades or sends anything to the game server.",
+  "description": "Tracks your Hypixel SkyBlock Bazaar and Auction House flips on skycapital.app, and shows prices, outbid alerts and your net worth in game. Read-only: it reads Hypixel's own trade messages, your Bazaar orders screen and the items you hover. It never clicks, trades or sends anything to the game server.",
   "authors": ["SkyCapital"],
   "contact": {
     "homepage": "https://skycapital.app",

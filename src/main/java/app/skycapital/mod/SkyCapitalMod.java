@@ -251,12 +251,14 @@ public final class SkyCapitalMod implements ClientModInitializer {
 
     /** Save the device token from a successful link (typed code or browser approval) and say so. */
     private void applyLink(JsonObject json) {
+        String old = config.token;
         config.token = json.get("token").getAsString();
+        uploader.revoke(old); // linked again with a typed code: don't leave the old link behind
         config.linkedTo = json.has("account") && !json.get("account").isJsonNull() ? json.get("account").getAsString() : null;
         config.paused = false;
         config.welcomed = true;
         config.save();
-        tell("Linked" + (config.linkedTo != null ? " to " + config.linkedTo : "") + ". Your Bazaar trades will show on SkyCapital.", ChatFormatting.GREEN);
+        tell("Linked" + (config.linkedTo != null ? " to " + config.linkedTo : "") + ". Your Bazaar and Auction House trades will show on SkyCapital.", ChatFormatting.GREEN);
         boolean verified = json.has("verified") && json.get("verified").getAsBoolean();
         String placed = json.has("placed") && !json.get("placed").isJsonNull() ? json.get("placed").getAsString() : "";
         if (verified && ("primary".equals(placed) || "extra".equals(placed))) {
@@ -347,10 +349,10 @@ public final class SkyCapitalMod implements ClientModInitializer {
         return 1;
     }
 
-    /** Ask every 2 seconds, for up to 5 minutes, whether the player pressed Approve. */
+    /** Ask every 2 seconds, for up to 15 minutes (time to make an account), whether the player pressed Approve. */
     private void pollLink(int attempt, String id, String secret, int tries) {
         if (attempt != linkAttempt || config.linked()) return;
-        if (tries >= 150) {
+        if (tries >= 450) {
             Minecraft.getInstance().execute(() -> tell("The link request ran out. Type /skycapital link to try again.", ChatFormatting.YELLOW));
             return;
         }
@@ -432,7 +434,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
             if (found.isEmpty()) {
                 config.importAsked = true;
                 config.save();
-                if (asked) tell("No past Bazaar trades found in your logs.", ChatFormatting.GRAY);
+                if (asked) tell("No past trades found in your logs.", ChatFormatting.GRAY);
                 return;
             }
             foundPast = found;
@@ -559,10 +561,16 @@ public final class SkyCapitalMod implements ClientModInitializer {
     }
 
     private int unlink(CommandContext<FabricClientCommandSource> ctx) {
+        if (!config.linked()) {
+            tell("This mod isn't linked.", ChatFormatting.GRAY);
+            return 1;
+        }
+        String token = config.token;
         config.token = null;
         config.linkedTo = null;
         config.save();
-        tell("Unlinked. Nothing more will be sent.", ChatFormatting.GRAY);
+        uploader.revoke(token);
+        tell("Unlinked. Nothing more will be sent. New trades wait on this computer in case you link again.", ChatFormatting.GRAY);
         return 1;
     }
 }
