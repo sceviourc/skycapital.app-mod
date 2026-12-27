@@ -12,8 +12,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.ConfirmLinkScreen;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -21,7 +19,7 @@ import net.minecraft.network.chat.Component;
  * with a 1D/7D/30D chart, where it sits, most valuable items and this week's
  * Bazaar and Auction House flips. Same data the free site shows on Home. Esc closes it.
  */
-public final class NetworthScreen extends Screen {
+public final class NetworthScreen extends VersionScreen {
     private static final String[] WINDOWS = {"1d", "7d", "30d"};
     private static final int PANEL = 0xF00C1420, RULE = 0xFF2A3546, TRACK = 0xFF1B2636;
     private static final int TEXT = 0xFFEEF1F5, MUTED = 0xFF9AA4B1, GOLD = 0xFFF2B01E, GREEN = 0xFF5FD3A6, RED = 0xFFEF7B6E;
@@ -127,7 +125,7 @@ public final class NetworthScreen extends Screen {
             bx += 32;
         }
         addRenderableWidget(Button.builder(Component.literal("Open on skycapital.app"),
-            ConfirmLinkScreen.confirmLink(this, "https://skycapital.app/home")).bounds(px + pw - 10 - 124, py + ph - 24, 124, 16).build());
+            Version.confirmLink(this, "https://skycapital.app/home")).bounds(px + pw - 10 - 124, py + ph - 24, 124, 16).build());
         select(window);
     }
 
@@ -142,7 +140,7 @@ public final class NetworthScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+    protected void drawUnder(GuiGraphicsExtractor g) {
         g.fill(px - 2, py - 2, px + pw + 2, py + ph + 2, 0xFF000000);
         g.fill(px, py, px + pw, py + ph, PANEL);
         Font f = font;
@@ -151,7 +149,6 @@ public final class NetworthScreen extends Screen {
         if (d == null) {
             g.text(f, "SkyCapital.app", x, y, GOLD, true);
             g.text(f, error != null ? error : "Loading your net worth…", x, y + 20, error != null ? RED : MUTED, true);
-            super.extractRenderState(g, mouseX, mouseY, delta);
             return;
         }
 
@@ -224,7 +221,6 @@ public final class NetworthScreen extends Screen {
 
         long mins = Math.max(0, (System.currentTimeMillis() - d.updatedAt()) / 60_000);
         g.text(f, "Updated " + ago(mins), x, py + ph - 20, MUTED, true);
-        super.extractRenderState(g, mouseX, mouseY, delta);
     }
 
     /** "just now", "4 min ago", "2 h ago". */

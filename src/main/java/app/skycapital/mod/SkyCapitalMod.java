@@ -96,7 +96,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
         }));
         tooltips = new PriceTooltips(config, uploader, SkyCapitalMod::onHypixel);
         ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> tooltips.onTooltip(stack, lines));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "session"), hud);
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "session"), Version.hudElement(hud::draw));
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
             if (onHypixel()) hud.join();
             else hud.leave();
@@ -340,7 +340,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
                         .withClickEvent(new ClickEvent.OpenUrl(page)))));
             }
             try {
-                net.minecraft.util.Util.getPlatform().openUri(page);
+                Version.openUri(page);
             } catch (RuntimeException e) {
                 LOG.info("SkyCapital: couldn't open the browser ({})", e.getMessage());
             }

@@ -1,5 +1,6 @@
 package app.skycapital.mod;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -13,7 +14,7 @@ import net.minecraft.network.chat.Component;
  * The spot is saved as a share of the screen, so it stays put when the window
  * or GUI scale changes.
  */
-public final class HudEditScreen extends Screen {
+public final class HudEditScreen extends VersionScreen {
     private static final int OUTLINE = 0xFFFFAA00;
 
     private final ModConfig config;
@@ -56,8 +57,7 @@ public final class HudEditScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(g, mouseX, mouseY, delta);
+    protected void drawOver(GuiGraphicsExtractor g) {
         Font f = font;
         List<SessionHud.Line> lines = hud.lines();
         SessionHud.draw(g, f, lines, boxX, boxY, boxW, boxH, 0xB0000000);
@@ -72,7 +72,7 @@ public final class HudEditScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean doubleClick) {
-        if (e.button() == 0 && e.x() >= boxX && e.x() < boxX + boxW && e.y() >= boxY && e.y() < boxY + boxH) {
+        if (e.button() == InputConstants.MOUSE_BUTTON_LEFT && e.x() >= boxX && e.x() < boxX + boxW && e.y() >= boxY && e.y() < boxY + boxH) {
             dragging = true;
             grabDX = e.x() - boxX;
             grabDY = e.y() - boxY;
@@ -93,7 +93,7 @@ public final class HudEditScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent e) {
-        if (dragging && e.button() == 0) {
+        if (dragging && e.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             dragging = false;
             config.hudX = width > 0 ? (double) boxX / width : 0;
             config.hudY = height > 0 ? (double) boxY / height : 0;

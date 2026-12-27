@@ -5,7 +5,6 @@ import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -13,7 +12,7 @@ import net.minecraft.network.chat.Component;
  * SkyCapital settings: the same switches as the /skycapital commands, as buttons.
  * Opened from Mod Menu (Mods, SkyCapital.app, Configure) or /skycapital settings.
  */
-public final class SettingsScreen extends Screen {
+public final class SettingsScreen extends VersionScreen {
     private static final int GOLD = 0xFFFFAA00, GRAY = 0xFFAAAAAA, WHITE = 0xFFFFFFFF;
 
     private final Screen parent;
@@ -57,7 +56,7 @@ public final class SettingsScreen extends Screen {
 
         int by = height - 28;
         addRenderableWidget(Button.builder(Component.literal("Open skycapital.app"),
-            ConfirmLinkScreen.confirmLink(this, "https://skycapital.app/settings")).bounds(width / 2 - 154, by, 150, 20).build());
+            Version.confirmLink(this, "https://skycapital.app/settings")).bounds(width / 2 - 154, by, 150, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(width / 2 + 4, by, 150, 20).build());
     }
 
@@ -80,8 +79,7 @@ public final class SettingsScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(g, mouseX, mouseY, delta);
+    protected void drawOver(GuiGraphicsExtractor g) {
         String t = "SkyCapital.app";
         g.text(font, t, (width - font.width(t)) / 2, 16, GOLD, true);
         ModConfig c = config();
