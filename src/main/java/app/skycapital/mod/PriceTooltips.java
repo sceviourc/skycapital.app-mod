@@ -109,6 +109,8 @@ public final class PriceTooltips {
         uploader.post("/mod/prices", body, config.token).whenComplete((res, err) -> {
             try {
                 long now = System.currentTimeMillis();
+                // Still hovering while the answer was on its way asked for the same items again.
+                wanted.keySet().removeAll(batch.keySet());
                 if (err != null || res.statusCode() != 200) {
                     nextAt = started + RETRY_MS;
                     return;
