@@ -3,8 +3,6 @@ package app.skycapital.mod;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.util.List;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -15,7 +13,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
  * whole history, so it agrees with the Flip ledger); the mod asks every 30
  * seconds, and soon after a trade.
  */
-public final class SessionHud implements HudElement {
+public final class SessionHud {
     private static final long REFRESH_MS = 30_000;
     /** After a trade line, wait for the uploader (every 10s) before asking again. */
     private static final long AFTER_TRADE_MS = 12_000;
@@ -125,8 +123,8 @@ public final class SessionHud implements HudElement {
         });
     }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker delta) {
+    /** Draws the box over the game, every frame. */
+    void draw(GuiGraphicsExtractor g) {
         if (!running() || !config.hud || !config.linked()) return;
         // The drag screen draws its own copy.
         if (Minecraft.getInstance().gui.screen() instanceof HudEditScreen) return;

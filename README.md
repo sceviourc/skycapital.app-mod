@@ -1,6 +1,6 @@
 # SkyCapital.app mod
 
-A small, read-only [Fabric](https://fabricmc.net/) mod for Minecraft 26.2 that tracks your
+A small, read-only [Fabric](https://fabricmc.net/) mod for Minecraft 26.2, 26.3 and 26.4 that tracks your
 Hypixel SkyBlock **Bazaar and Auction House flips** on [skycapital.app](https://skycapital.app).
 
 Hypixel's API doesn't show anyone's own Bazaar orders, so the only record of your trades is
@@ -64,12 +64,27 @@ Once per launch, when you join Hypixel, the mod asks GitHub for the newest relea
 | `/skycapital unlink` | Remove the link, here and in your SkyCapital settings. |
 
 ## Install
-Needs Fabric Loader and Fabric API for Minecraft 26.2. Put the `.jar` in your profile's
-`mods` folder (in the Modrinth app: your profile's ⋯ menu, then Open folder).
+Pick the file for your Minecraft version. The end of its name says which one it is:
+
+| Your Minecraft | File |
+| --- | --- |
+| 26.4 or 26.4.1 | `skycapital-<version>+mc26.4.jar` |
+| 26.3 | `skycapital-<version>+mc26.3.jar` |
+| 26.2 | `skycapital-<version>+mc26.2.jar` |
+
+It needs Fabric Loader and Fabric API for the same Minecraft version. Put the `.jar` in your
+profile's `mods` folder (in the Modrinth app: your profile's ⋯ menu, then Open folder). Use only
+one of the files; with the wrong one, the game stops at start and says which version it needs.
 
 ## Build
-Needs JDK 25. `./gradlew build` makes `build/libs/skycapital-<version>.jar`. CI builds it on
-every push.
+Needs JDK 25. `./gradlew build` makes one jar per Minecraft version in `build/libs`. CI builds
+them on every push.
+
+The code is shared, in `src/`. Each folder in `versions/` holds the Minecraft and Fabric versions
+for one jar, and the few lines Minecraft changed (`Version.java`, `VersionScreen.java`). To add a
+Minecraft version, copy the newest folder, edit its `gradle.properties`, and add it to the list in
+`settings.gradle.kts`. Then try it in the real game: a changed number, such as which mouse button
+is "left" in 26.3, still compiles.
 
 The line formats are parsed on SkyCapital's server, so if Hypixel changes their wording it's
 fixed there without a new mod release.
