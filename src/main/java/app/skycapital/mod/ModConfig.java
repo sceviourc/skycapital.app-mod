@@ -68,8 +68,7 @@ public final class ModConfig {
 
     public void save() {
         try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, GSON.toJson(this), StandardCharsets.UTF_8);
+            SafeFiles.write(file, GSON.toJson(this));
         } catch (IOException e) {
             SkyCapitalMod.LOG.warn("SkyCapital: couldn't save config", e);
         }

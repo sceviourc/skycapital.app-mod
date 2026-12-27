@@ -61,6 +61,9 @@ public final class OrderScreenReader {
             if (s.container instanceof Inventory) continue;
             if (!s.getItem().isEmpty()) slots.add(s);
         }
+        // Hypixel opens the menu empty and fills it a moment later. Even with no orders it has a border
+        // and a close button, so an empty one is still loading, not "no orders".
+        if (slots.isEmpty()) return;
         int hash = 1;
         for (Slot s : slots) hash = hash * 31 + describe(s.getItem()).hashCode();
         if (hash != lastHash) {

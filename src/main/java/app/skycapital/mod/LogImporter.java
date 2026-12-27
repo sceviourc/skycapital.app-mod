@@ -38,7 +38,7 @@ public final class LogImporter {
 
     /**
      * Trade lines from one log file. {@code day} is the date of the file's first
-     * line; when the clock goes backwards (past midnight) the day moves on.
+     * line; when the clock jumps back by hours (past midnight) the day moves on.
      */
     static List<Uploader.Event> parse(Iterable<String> lines, LocalDate day, ZoneId zone) {
         List<Uploader.Event> out = new ArrayList<>();
@@ -49,7 +49,7 @@ public final class LogImporter {
             Matcher m = LOG_LINE.matcher(raw);
             if (!m.matches()) continue;
             int secs = Integer.parseInt(m.group(1)) * 3600 + Integer.parseInt(m.group(2)) * 60 + Integer.parseInt(m.group(3));
-            if (prev >= 0 && secs < prev) day = day.plusDays(1);
+            if (crossedMidnight(prev, secs)) day = day.plusDays(1);
             prev = secs;
             String line = BazaarLines.tradeLine(m.group(4));
             if (line == null) continue;
@@ -64,7 +64,15 @@ public final class LogImporter {
         return out;
     }
 
-    /** How many times the clock goes backwards in these lines (midnights crossed). */
+    /**
+     * Past midnight the clock drops by most of a day. A small step back is the computer correcting its
+     * clock, or daylight saving ending, and the day stays the same.
+     */
+    private static boolean crossedMidnight(int prev, int secs) {
+        return prev >= 0 && secs + 2 * 3600 < prev;
+    }
+
+    /** How many midnights these lines cross. */
     static int midnights(Iterable<String> lines) {
         int count = 0;
         int prev = -1;
@@ -72,7 +80,7 @@ public final class LogImporter {
             Matcher m = LOG_LINE.matcher(raw);
             if (!m.matches()) continue;
             int secs = Integer.parseInt(m.group(1)) * 3600 + Integer.parseInt(m.group(2)) * 60 + Integer.parseInt(m.group(3));
-            if (prev >= 0 && secs < prev) count++;
+            if (crossedMidnight(prev, secs)) count++;
             prev = secs;
         }
         return count;
@@ -147,14 +155,14 @@ public final class LogImporter {
     }
 
     private static List<String> readLines(Path file, boolean gzip) throws IOException {
-        // Only lines that mention [Bazaar] (or carry a timestamp for midnight counting) matter, but the
-        // clock check needs every timestamped line, so keep those and drop the rest early.
+        // Every chat line counts for the midnight check, so keep those; the rest of a modded log is
+        // most of its size and is dropped early.
         List<String> lines = new ArrayList<>();
         try (InputStream in = gzip ? new GZIPInputStream(Files.newInputStream(file)) : Files.newInputStream(file);
              BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
-                if (line.startsWith("[")) lines.add(line);
+                if (line.startsWith("[") && line.contains("[CHAT]")) lines.add(line);
             }
         }
         return lines;

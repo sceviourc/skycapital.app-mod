@@ -40,6 +40,18 @@ class LogImporterTest {
     }
 
     @Test
+    void aSmallStepBackIsNotMidnight() {
+        // The clock corrected by a second, then daylight saving ending.
+        List<String> lines = List.of(
+            "[01:30:10] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins!",
+            "[01:30:09] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins!",
+            "[00:30:20] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins!");
+        assertEquals(0, LogImporter.midnights(lines));
+        List<Uploader.Event> events = LogImporter.parse(lines, LocalDate.of(2026, 11, 1), UTC);
+        assertEquals(LocalDate.of(2026, 11, 1).atTime(0, 30, 20).toInstant(ZoneOffset.UTC).toEpochMilli(), events.get(2).at());
+    }
+
+    @Test
     void countsRepeatsInTheSameSecond() {
         List<Uploader.Event> events = LogImporter.parse(List.of(
             "[08:02:16] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins!",

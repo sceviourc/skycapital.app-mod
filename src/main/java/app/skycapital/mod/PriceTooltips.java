@@ -27,6 +27,10 @@ public final class PriceTooltips {
     private static final long FRESH_MS = 60_000;
     private static final long EMPTY_MS = 5 * 60_000;
     private static final int BATCH = 40;
+    /** The site takes 60 price requests a minute, so sweeping over a chest is sent in batches. */
+    static final long GAP_MS = 1_100;
+    /** After a failed request, leave the site alone for a while. */
+    static final long RETRY_MS = 60_000;
     /** Ids whose value depends on what's inside (pets, books, runes...), not the id. */
     private static final Set<String> SKIP = Set.of("PET", "ENCHANTED_BOOK", "RUNE", "UNIQUE_RUNE", "POTION",
         "NEW_YEAR_CAKE", "SKYBLOCK_MENU", "ATTRIBUTE_SHARD");
@@ -39,6 +43,7 @@ public final class PriceTooltips {
     private final Map<String, Entry> cache = new ConcurrentHashMap<>();
     private final Map<String, String> wanted = new ConcurrentHashMap<>(); // id -> name ("" if none)
     private volatile boolean busy = false;
+    private volatile long nextAt = 0;
 
     public PriceTooltips(ModConfig config, Uploader uploader, BooleanSupplier onHypixel) {
         this.config = config;
@@ -62,17 +67,29 @@ public final class PriceTooltips {
         if (!config.tooltips || !config.linked() || stack.isEmpty() || !onHypixel.getAsBoolean()) return;
         String id = skyblockId(stack);
         if (id == null) return;
-        long now = System.currentTimeMillis();
+        JsonObject price = price(id, stack.getHoverName().getString(), System.currentTimeMillis());
+        if (price != null) lines.addAll(describe(price, stack.getCount()));
+    }
+
+    /** The saved price, or null; asks for a new one when it's missing or old. */
+    JsonObject price(String id, String hoverName, long now) {
         Entry e = cache.get(id);
-        if (e == null || now - e.at > (e.price == null ? EMPTY_MS : FRESH_MS)) {
-            wanted.putIfAbsent(id, cleanName(stack.getHoverName().getString()));
-        }
-        if (e != null && e.price != null) lines.addAll(describe(e.price, stack.getCount()));
+        if (e == null || now - e.at > (e.price == null ? EMPTY_MS : FRESH_MS)) wanted.putIfAbsent(id, cleanName(hoverName));
+        return e == null ? null : e.price;
+    }
+
+    boolean busy() {
+        return busy;
     }
 
     /** Called every few ticks: fetch whatever was hovered and isn't cached yet. */
     public void tick() {
-        if (busy || wanted.isEmpty() || !config.linked()) return;
+        tick(System.currentTimeMillis());
+    }
+
+    void tick(long started) {
+        if (busy || started < nextAt || wanted.isEmpty() || !config.linked()) return;
+        nextAt = started + GAP_MS;
         Map<String, String> batch = new LinkedHashMap<>();
         for (var it = wanted.entrySet().iterator(); it.hasNext() && batch.size() < BATCH; ) {
             var en = it.next();
@@ -93,8 +110,7 @@ public final class PriceTooltips {
             try {
                 long now = System.currentTimeMillis();
                 if (err != null || res.statusCode() != 200) {
-                    // Try again in a minute rather than on every frame.
-                    for (String id : batch.keySet()) cache.putIfAbsent(id, new Entry(now - EMPTY_MS + FRESH_MS, null));
+                    nextAt = started + RETRY_MS;
                     return;
                 }
                 JsonObject prices = JsonParser.parseString(res.body()).getAsJsonObject().getAsJsonObject("prices");
