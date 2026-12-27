@@ -135,6 +135,15 @@ class UploaderTest {
     }
 
     @Test
+    void unlinkingInGameTellsTheSite() throws Exception {
+        uploader.revoke("scm_old");
+        for (int i = 0; i < 200 && requests.isEmpty(); i++) Thread.sleep(10);
+        assertEquals("/mod/unlink {}", requests.get(0));
+        uploader.revoke(null);
+        assertTrue(config.linked(), "only the given token is given up");
+    }
+
+    @Test
     void aBrokenTokenFailsTheRequestInsteadOfTheGame() {
         assertTrue(uploader.get("/mod/alerts", "bad\ntoken").isCompletedExceptionally());
         assertTrue(uploader.post("/mod/prices", new JsonObject(), "bad\ntoken").isCompletedExceptionally());

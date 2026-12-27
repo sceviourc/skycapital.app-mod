@@ -1,7 +1,7 @@
 # SkyCapital.app mod
 
 A small, read-only [Fabric](https://fabricmc.net/) mod for Minecraft 26.2 that tracks your
-Hypixel SkyBlock **Bazaar flips** on [skycapital.app](https://skycapital.app).
+Hypixel SkyBlock **Bazaar and Auction House flips** on [skycapital.app](https://skycapital.app).
 
 Hypixel's API doesn't show anyone's own Bazaar orders, so the only record of your trades is
 the `[Bazaar]` notices Hypixel sends to your chat. This mod reads those notices and sends
@@ -17,14 +17,15 @@ profit after tax).
   "BIN Auction started for ...", "[Auction] ... bought ...", "You collected ... coins ..."). When one
   of your flips sells, a chat line shows the profit after tax. `/skycapital flips` turns that line off.
 - It sends those lines in small batches to `https://api.skycapital.app` with your device token.
-  If you're offline, they wait in `config/skycapital/pending.json`.
+  If you're offline, not linked yet, or the site is down, they wait in `config/skycapital/pending.json`.
 - **Your Bazaar orders:** when you open your Bazaar orders screen yourself, it reads the order
   names and tooltips (item, price, how much filled) and sends them, so My orders on the site
   includes fills that happened while you were offline. It never clicks in that screen.
 - **Price tooltips:** hover an item and a few SkyCapital lines show under it: insta-buy and
   insta-sell for Bazaar items, otherwise lowest BIN, fair value and sales per day, plus what you
   paid if the mod saw you buy it. It sends only the item's SkyBlock id and name to look up prices.
-- **Session box:** a small in-game box with your Bazaar profit, per hour and flips since you joined.
+- **Session box:** a small in-game box with your Bazaar profit, per hour and flips since you joined. Changing islands, or a disconnect
+  under 5 minutes, keeps the session going.
 - **Outbid alerts:** a chat line when someone beats your buy order or sell offer price.
 - **Past trades:** after you link, it looks in your game's `logs` folder for older Bazaar and
   Auction House trade lines and asks once whether to import them. Only those lines are sent.
@@ -60,7 +61,7 @@ Once per launch, when you join Hypixel, the mod asks GitHub for the newest relea
 | `/skycapital tooltips` | Turn the prices under item tooltips on or off. |
 | `/skycapital flips` | Turn the "Flip logged" chat line for Auction House flips on or off. |
 | `/skycapital pause` / `resume` | Stop or restart sending. Trades are kept while paused. |
-| `/skycapital unlink` | Forget the link on this computer. |
+| `/skycapital unlink` | Remove the link, here and in your SkyCapital settings. |
 
 ## Install
 Needs Fabric Loader and Fabric API for Minecraft 26.2. Put the `.jar` in your profile's
