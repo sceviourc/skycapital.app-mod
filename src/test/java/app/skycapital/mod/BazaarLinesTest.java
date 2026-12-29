@@ -24,10 +24,21 @@ class BazaarLinesTest {
             BazaarLines.tradeLine("§aBIN Auction started for §fEnchanted Diamond Block§a!"));
         assertEquals("[Auction] Steve_123 bought Aspect of the End for 120,000 coins CLICK",
             BazaarLines.tradeLine("§6[Auction] §bSteve_123 §ebought §fAspect of the End §efor §6120,000 coins §lCLICK"));
-        assertEquals("You collected 980,000 coins from selling Juju Shortbow to [MVP+] Alex in an auction! (×2)",
+        assertEquals("You collected 980,000 coins from selling Juju Shortbow to [MVP+] Alex in an auction!",
             BazaarLines.tradeLine("§eYou collected §6980,000 coins §efrom selling §fJuju Shortbow §eto §b[MVP+] Alex §ein an auction! (×2)"));
         assertEquals("You claimed Wither Goggles from Bob's auction!",
             BazaarLines.tradeLine("You claimed Wither Goggles from Bob's auction!"));
+    }
+
+    @Test
+    void dropsTheChatStackCounter() {
+        String line = "[Bazaar] Sold 1x Coal for 3 coins!";
+        for (String counter : new String[] {"", " (2)", " (x3)", " (×12)", " §7(2)", " (2) "}) {
+            assertEquals(line, BazaarLines.tradeLine(line + counter));
+        }
+        assertEquals("[Bazaar] Your Buy Order for 64x Coal was filled! [Go To Orders]",
+            BazaarLines.tradeLine("[Bazaar] Your Buy Order for 64x Coal was filled! [Go To Orders] (2)"));
+        assertEquals("You purchased Hyperion for 1 coins!", BazaarLines.tradeLine("You purchased Hyperion for 1 coins! (2)"));
     }
 
     @Test

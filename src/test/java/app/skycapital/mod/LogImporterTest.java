@@ -64,6 +64,19 @@ class LogImporterTest {
     }
 
     @Test
+    void stackedRepeatsCountLikeTheLiveOnes() {
+        // Live, both lines arrive without the counter: n = 0 and 1. The import must send the same.
+        List<Uploader.Event> events = LogImporter.parse(List.of(
+            "[08:02:16] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins!",
+            "[08:02:16] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins! (2)",
+            "[08:02:19] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins! (3)"
+        ), LocalDate.of(2026, 7, 4), UTC);
+        assertEquals(3, events.size());
+        for (Uploader.Event e : events) assertEquals("[Bazaar] Sold 1x Coal for 3 coins!", e.line());
+        assertEquals(List.of(0, 1, 0), events.stream().map(Uploader.Event::n).toList());
+    }
+
+    @Test
     void findsOtherProfilesLogs(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
         Path profiles = tmp.resolve("profiles");
         Path current = profiles.resolve("SkyBlock Enhanced Modern Edition");
