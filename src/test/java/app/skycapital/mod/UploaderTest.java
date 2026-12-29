@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -197,6 +198,11 @@ class UploaderTest {
         reader.tick(null, false);
         assertThrows(NullPointerException.class, () -> reader.tick(null, true));
         assertTrue(requests.isEmpty());
+    }
+
+    @Test
+    void theOrdersScreenSaysWhenItWasRead() {
+        assertEquals("{\"at\":1800000000000,\"slots\":[]}", OrderScreenReader.body(new JsonArray(), 1_800_000_000_000L).toString());
     }
 
     @Test
