@@ -2,6 +2,7 @@ package app.skycapital.mod;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
@@ -187,6 +188,15 @@ class UploaderTest {
     void skipsDamagedSavedTrades() throws Exception {
         Files.writeString(dir.resolve("pending.json"), "[null,{\"at\":1},{\"line\":\"" + LINE + "\",\"at\":1,\"n\":0}]");
         assertEquals(1, new Uploader(config, dir, "test").pendingCount());
+    }
+
+    @Test
+    void readsTheOrdersScreenOnHypixelOnly() {
+        // No game to look at here: off Hypixel it must not even ask which screen is open.
+        OrderScreenReader reader = new OrderScreenReader(config, uploader);
+        reader.tick(null, false);
+        assertThrows(NullPointerException.class, () -> reader.tick(null, true));
+        assertTrue(requests.isEmpty());
     }
 
     @Test

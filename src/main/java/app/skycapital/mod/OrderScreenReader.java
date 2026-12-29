@@ -43,7 +43,11 @@ public final class OrderScreenReader {
         return title != null && title.replaceAll("§.", "").contains("Bazaar Orders");
     }
 
-    public void tick(Minecraft mc) {
+    public void tick(Minecraft mc, boolean onHypixel) {
+        if (!onHypixel) {
+            seen = null;
+            return;
+        }
         Screen screen = mc.gui.screen();
         if (!(screen instanceof AbstractContainerScreen<?> container) || !isOrdersTitle(screen.getTitle().getString())) {
             seen = null;

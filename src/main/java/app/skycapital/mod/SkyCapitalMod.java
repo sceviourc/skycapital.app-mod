@@ -151,7 +151,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
             }
             if (++ticks % FLUSH_EVERY_TICKS == 0) uploader.flush();
             hud.tick();
-            orderScreen.tick(client);
+            orderScreen.tick(client, onHypixel());
             if (ticks % 20 == 0) alerts.tick(onHypixel());
             if (ticks % 5 == 0) tooltips.tick();
         });
