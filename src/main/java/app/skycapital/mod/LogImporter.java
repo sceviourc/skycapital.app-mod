@@ -34,6 +34,8 @@ public final class LogImporter {
     /** Archived logs are named by the day they cover: 2026-07-04-1.log.gz. */
     private static final Pattern ARCHIVE_NAME = Pattern.compile("^(\\d{4}-\\d{2}-\\d{2})-\\d+\\.log\\.gz$");
 
+    private static final List<String> GAME_FOLDERS = List.of(".minecraft", "minecraft");
+
     private LogImporter() {}
 
     /**
@@ -96,14 +98,17 @@ public final class LogImporter {
         List<Path> out = new ArrayList<>();
         Path own = gameDir.resolve("logs");
         out.add(own);
-        Path instance = gameDir.getFileName() != null && gameDir.getFileName().toString().equals(".minecraft") ? gameDir.getParent() : gameDir;
-        Path container = instance == null ? null : instance.getParent();
-        if (container == null || container.getFileName() == null) return out;
-        String kind = container.getFileName().toString().toLowerCase();
-        if (!kind.equals("profiles") && !kind.equals("instances")) return out;
+        // Prism keeps the game in a "minecraft" or ".minecraft" folder inside the instance.
+        Path container = gameDir.getParent();
+        if (!holdsProfiles(container) && gameDir.getFileName() != null && GAME_FOLDERS.contains(gameDir.getFileName().toString())) {
+            container = container == null ? null : container.getParent();
+        }
+        if (!holdsProfiles(container)) return out;
         try (DirectoryStream<Path> siblings = Files.newDirectoryStream(container, Files::isDirectory)) {
             for (Path sibling : siblings) {
-                for (Path logs : List.of(sibling.resolve("logs"), sibling.resolve(".minecraft").resolve("logs"))) {
+                List<Path> places = new ArrayList<>(List.of(sibling.resolve("logs")));
+                for (String game : GAME_FOLDERS) places.add(sibling.resolve(game).resolve("logs"));
+                for (Path logs : places) {
                     if (Files.isDirectory(logs) && !logs.normalize().equals(own.normalize())) out.add(logs);
                 }
             }
@@ -111,6 +116,12 @@ public final class LogImporter {
             SkyCapitalMod.LOG.warn("SkyCapital: couldn't list other profiles", e);
         }
         return out;
+    }
+
+    private static boolean holdsProfiles(Path folder) {
+        if (folder == null || folder.getFileName() == null) return false;
+        String name = folder.getFileName().toString().toLowerCase();
+        return name.equals("profiles") || name.equals("instances");
     }
 
     /** Every past trade in all of {@code folders}, from before {@code beforeMs}, oldest first. */

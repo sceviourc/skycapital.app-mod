@@ -103,4 +103,20 @@ class LogImporterTest {
         Files.createDirectories(tmp.resolve("somewhere").resolve("other").resolve("logs"));
         assertEquals(1, LogImporter.logFolders(loose).size());
     }
+
+    @Test
+    void findsOtherPrismInstances(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+        Path instances = tmp.resolve("instances");
+        for (String logs : new String[] {"New/minecraft/logs", "Old/minecraft/logs", "Older/.minecraft/logs"}) {
+            Files.createDirectories(instances.resolve(logs));
+        }
+        assertEquals(3, LogImporter.logFolders(instances.resolve("New/minecraft")).size());
+        assertEquals(3, LogImporter.logFolders(instances.resolve("Older/.minecraft")).size());
+
+        // A Modrinth profile that is itself called "minecraft".
+        Path profiles = tmp.resolve("profiles");
+        Files.createDirectories(profiles.resolve("minecraft/logs"));
+        Files.createDirectories(profiles.resolve("Other/logs"));
+        assertEquals(2, LogImporter.logFolders(profiles.resolve("minecraft")).size());
+    }
 }
