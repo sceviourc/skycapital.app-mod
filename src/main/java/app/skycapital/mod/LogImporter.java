@@ -53,7 +53,7 @@ public final class LogImporter {
             prev = secs;
             String line = BazaarLines.tradeLine(m.group(4));
             if (line == null) continue;
-            long at = day.atStartOfDay(zone).plusSeconds(secs).toInstant().toEpochMilli();
+            long at = day.atStartOfDay().plusSeconds(secs).atZone(zone).toInstant().toEpochMilli();
             if (at != repeatAt) {
                 repeatAt = at;
                 repeats.clear();

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -49,6 +50,16 @@ class LogImporterTest {
         assertEquals(0, LogImporter.midnights(lines));
         List<Uploader.Event> events = LogImporter.parse(lines, LocalDate.of(2026, 11, 1), UTC);
         assertEquals(LocalDate.of(2026, 11, 1).atTime(0, 30, 20).toInstant(ZoneOffset.UTC).toEpochMilli(), events.get(2).at());
+    }
+
+    @Test
+    void keepsTheClockTimeOnDaysTheClocksChange() {
+        ZoneId zone = ZoneId.of("America/New_York");
+        for (LocalDate day : List.of(LocalDate.of(2026, 11, 1), LocalDate.of(2027, 3, 14), LocalDate.of(2027, 7, 4))) {
+            List<Uploader.Event> events = LogImporter.parse(
+                List.of("[15:00:07] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins!"), day, zone);
+            assertEquals(day.atTime(15, 0, 7), Instant.ofEpochMilli(events.get(0).at()).atZone(zone).toLocalDateTime());
+        }
     }
 
     @Test
