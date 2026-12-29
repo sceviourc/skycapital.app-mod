@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -52,6 +53,16 @@ class LogImporterTest {
     }
 
     @Test
+    void keepsTheClockTimeOnDaysTheClocksChange() {
+        ZoneId zone = ZoneId.of("America/New_York");
+        for (LocalDate day : List.of(LocalDate.of(2026, 11, 1), LocalDate.of(2027, 3, 14), LocalDate.of(2027, 7, 4))) {
+            List<Uploader.Event> events = LogImporter.parse(
+                List.of("[15:00:07] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins!"), day, zone);
+            assertEquals(day.atTime(15, 0, 7), Instant.ofEpochMilli(events.get(0).at()).atZone(zone).toLocalDateTime());
+        }
+    }
+
+    @Test
     void countsRepeatsInTheSameSecond() {
         List<Uploader.Event> events = LogImporter.parse(List.of(
             "[08:02:16] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins!",
@@ -61,6 +72,19 @@ class LogImporterTest {
         assertEquals(0, events.get(0).n());
         assertEquals(1, events.get(1).n());
         assertEquals(0, events.get(2).n());
+    }
+
+    @Test
+    void stackedRepeatsCountLikeTheLiveOnes() {
+        // Live, both lines arrive without the counter: n = 0 and 1. The import must send the same.
+        List<Uploader.Event> events = LogImporter.parse(List.of(
+            "[08:02:16] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins!",
+            "[08:02:16] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins! (2)",
+            "[08:02:19] [Render thread/INFO]: [CHAT] [Bazaar] Sold 1x Coal for 3 coins! (3)"
+        ), LocalDate.of(2026, 7, 4), UTC);
+        assertEquals(3, events.size());
+        for (Uploader.Event e : events) assertEquals("[Bazaar] Sold 1x Coal for 3 coins!", e.line());
+        assertEquals(List.of(0, 1, 0), events.stream().map(Uploader.Event::n).toList());
     }
 
     @Test
@@ -78,5 +102,21 @@ class LogImporterTest {
         Files.createDirectories(loose.resolve("logs"));
         Files.createDirectories(tmp.resolve("somewhere").resolve("other").resolve("logs"));
         assertEquals(1, LogImporter.logFolders(loose).size());
+    }
+
+    @Test
+    void findsOtherPrismInstances(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+        Path instances = tmp.resolve("instances");
+        for (String logs : new String[] {"New/minecraft/logs", "Old/minecraft/logs", "Older/.minecraft/logs"}) {
+            Files.createDirectories(instances.resolve(logs));
+        }
+        assertEquals(3, LogImporter.logFolders(instances.resolve("New/minecraft")).size());
+        assertEquals(3, LogImporter.logFolders(instances.resolve("Older/.minecraft")).size());
+
+        // A Modrinth profile that is itself called "minecraft".
+        Path profiles = tmp.resolve("profiles");
+        Files.createDirectories(profiles.resolve("minecraft/logs"));
+        Files.createDirectories(profiles.resolve("Other/logs"));
+        assertEquals(2, LogImporter.logFolders(profiles.resolve("minecraft")).size());
     }
 }

@@ -13,6 +13,8 @@ import java.util.regex.Pattern;
 public final class BazaarLines {
     private static final Pattern COLOUR = Pattern.compile("§.");
     private static final Pattern SPACES = Pattern.compile("\\s+");
+    /** " (2)" or " (×2)", put after a repeat by a chat-stacking mod. The log file has it, the live message doesn't. */
+    private static final Pattern STACKED = Pattern.compile(" \\((?:×|x)?\\d+\\)$");
     /** Progress and error notices that carry no trade. */
     private static final String[] NOISE = {
         "Submitting ", "Executing ", "Claiming ", "Cancelling ", "Putting goods",
@@ -46,6 +48,7 @@ public final class BazaarLines {
     public static String tradeLine(String message) {
         if (message == null) return null;
         String clean = SPACES.matcher(COLOUR.matcher(message).replaceAll("")).replaceAll(" ").trim();
+        clean = STACKED.matcher(clean).replaceFirst("");
         if (!clean.startsWith("[Bazaar] ")) return isAuctionLine(clean) ? clean : null;
         String body = clean.substring("[Bazaar] ".length());
         for (String noise : NOISE) {

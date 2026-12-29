@@ -55,6 +55,9 @@ public final class SkyCapitalMod implements ClientModInitializer {
     private int ticks;
     private long repeatSecond = -1;
     private final java.util.Map<String, Integer> repeats = new java.util.HashMap<>();
+    private final HiddenLines hiddenLines = new HiddenLines();
+    /** Messages other mods are still looking at, as the server sent them. The last one in is settled first. */
+    private final java.util.ArrayDeque<String> asSent = new java.util.ArrayDeque<>();
     /** Past trades found by the last scan, waiting for the player's yes. */
     private List<Uploader.Event> foundPast = null;
     private boolean importing = false;
@@ -64,6 +67,8 @@ public final class SkyCapitalMod implements ClientModInitializer {
     private AlertSounds sounds;
     /** After other mods, so their price lines are already on the tooltip. */
     private static final Identifier LATE = Identifier.fromNamespaceAndPath(MOD_ID, "late");
+    /** Before other mods: once one hides a message, the ones after it aren't asked. */
+    private static final Identifier EARLY = Identifier.fromNamespaceAndPath(MOD_ID, "early");
 
     private static SkyCapitalMod INSTANCE;
     private UpdateCheck updateCheck;
@@ -121,22 +126,32 @@ public final class SkyCapitalMod implements ClientModInitializer {
             if (config.flipMessages) tell(msg, ChatFormatting.GREEN);
         }));
 
-        // ALLOW_GAME = server/system messages only. Player chat arrives on a different event and is never read.
-        // It runs before other mods shorten or hide a message ("927k coins"), which GAME would get instead.
+        // Server/system messages only. Player chat arrives on a different event and is never read.
+        // ALLOW_GAME comes first, before other mods shorten a message ("927k coins"), so the text is taken there.
+        // GAME or GAME_CANCELED follows at once and says if another mod kept it out of chat.
         // Always answers true: this mod never hides a message.
-        ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
-            if (!overlay) onServerMessage(message.getString());
+        ClientReceiveMessageEvents.ALLOW_GAME.addPhaseOrdering(EARLY, Event.DEFAULT_PHASE);
+        ClientReceiveMessageEvents.ALLOW_GAME.register(EARLY, (message, overlay) -> {
+            if (!overlay) asSent.push(message.getString());
             return true;
+        });
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (!overlay) onServerMessage(asSent.isEmpty() ? message.getString() : asSent.pop(), false);
+        });
+        ClientReceiveMessageEvents.GAME_CANCELED.register((message, overlay) -> {
+            if (!overlay) onServerMessage(asSent.isEmpty() ? message.getString() : asSent.pop(), true);
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            // Another mod stopped these without either event.
+            while (!asSent.isEmpty()) onServerMessage(asSent.pop(), true);
             if (openNext != null) {
                 client.gui.setScreen(openNext);
                 openNext = null;
             }
             if (++ticks % FLUSH_EVERY_TICKS == 0) uploader.flush();
             hud.tick();
-            orderScreen.tick(client);
+            orderScreen.tick(client, onHypixel());
             if (ticks % 20 == 0) alerts.tick(onHypixel());
             if (ticks % 5 == 0) tooltips.tick();
         });
@@ -171,21 +186,25 @@ public final class SkyCapitalMod implements ClientModInitializer {
         ));
     }
 
-    /** One message from the server, as Hypixel sent it. */
-    private void onServerMessage(String message) {
-        if (!onHypixel()) return;
-        String line = BazaarLines.tradeLine(message);
-        if (line == null) return;
-        if (BazaarLines.isOrderFilled(line)) sounds.filled();
-        UUID player = Minecraft.getInstance().getUser().getProfileId();
-        long now = System.currentTimeMillis();
-        if (now / 1000 != repeatSecond) {
-            repeatSecond = now / 1000;
-            repeats.clear();
+    /** One message from the server, as Hypixel sent it. Runs on the game thread, so a surprise in one must not reach the game. */
+    private void onServerMessage(String message, boolean hidden) {
+        try {
+            if (!onHypixel()) return;
+            String line = BazaarLines.tradeLine(message);
+            if (line == null || hiddenLines.isCopy(line, hidden, ticks)) return;
+            if (BazaarLines.isOrderFilled(line)) sounds.filled();
+            UUID player = Minecraft.getInstance().getUser().getProfileId();
+            long now = System.currentTimeMillis();
+            if (now / 1000 != repeatSecond) {
+                repeatSecond = now / 1000;
+                repeats.clear();
+            }
+            int n = repeats.merge(line, 1, Integer::sum) - 1;
+            uploader.add(new Uploader.Event(line, now, player == null ? null : player.toString(), n));
+            hud.poke();
+        } catch (RuntimeException e) {
+            LOG.warn("SkyCapital: couldn't read a trade message", e);
         }
-        int n = repeats.merge(line, 1, Integer::sum) - 1;
-        uploader.add(new Uploader.Event(line, now, player == null ? null : player.toString(), n));
-        hud.poke();
     }
 
     private static boolean onHypixel() {

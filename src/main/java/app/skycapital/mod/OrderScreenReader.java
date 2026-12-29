@@ -43,7 +43,11 @@ public final class OrderScreenReader {
         return title != null && title.replaceAll("§.", "").contains("Bazaar Orders");
     }
 
-    public void tick(Minecraft mc) {
+    public void tick(Minecraft mc, boolean onHypixel) {
+        if (!onHypixel) {
+            seen = null;
+            return;
+        }
         Screen screen = mc.gui.screen();
         if (!(screen instanceof AbstractContainerScreen<?> container) || !isOrdersTitle(screen.getTitle().getString())) {
             seen = null;
@@ -88,9 +92,15 @@ public final class OrderScreenReader {
             o.add("lore", lore);
             out.add(o);
         }
+        uploader.post("/mod/order-screen", body(out, lastSentAt), config.token).exceptionally(e -> null);
+    }
+
+    /** {@code at} is this computer's clock, the same one that stamps the chat lines the site compares it with. */
+    static JsonObject body(JsonArray slots, long at) {
         JsonObject body = new JsonObject();
-        body.add("slots", out);
-        uploader.post("/mod/order-screen", body, config.token).exceptionally(e -> null);
+        body.addProperty("at", at);
+        body.add("slots", slots);
+        return body;
     }
 
     private static String describe(ItemStack stack) {

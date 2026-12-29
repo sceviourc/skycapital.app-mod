@@ -69,7 +69,7 @@ public final class PriceTooltips {
         if (id == null) return;
         JsonObject price = price(id, stack.getHoverName().getString(), System.currentTimeMillis());
         if (price == null) return;
-        lines.addAll(describe(price, stack.getCount(), config.hideDoublePrices ? DoublePrices.in(lines) : DoublePrices.NONE));
+        lines.addAll(safeDescribe(price, stack.getCount(), config.hideDoublePrices ? DoublePrices.in(lines) : DoublePrices.NONE));
     }
 
     /** The saved price, or null; asks for a new one when it's missing or old. */
@@ -133,6 +133,16 @@ public final class PriceTooltips {
     /** Hover name without colour codes, the stack count or a trailing star count. */
     static String cleanName(String hover) {
         return hover.replaceAll("§.", "").trim();
+    }
+
+    /** Nothing for an answer this version can't read: a throw while a tooltip is drawn would crash the game. */
+    static List<Component> safeDescribe(JsonObject p, int count, DoublePrices shown) {
+        try {
+            return describe(p, count, shown);
+        } catch (RuntimeException e) {
+            SkyCapitalMod.LOG.debug("SkyCapital: bad price", e);
+            return List.of();
+        }
     }
 
     static List<Component> describe(JsonObject p, int count, DoublePrices shown) {
