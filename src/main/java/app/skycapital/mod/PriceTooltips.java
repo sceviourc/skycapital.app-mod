@@ -68,7 +68,8 @@ public final class PriceTooltips {
         String id = skyblockId(stack);
         if (id == null) return;
         JsonObject price = price(id, stack.getHoverName().getString(), System.currentTimeMillis());
-        if (price != null) lines.addAll(describe(price, stack.getCount()));
+        if (price == null) return;
+        lines.addAll(describe(price, stack.getCount(), config.hideDoublePrices ? DoublePrices.in(lines) : DoublePrices.NONE));
     }
 
     /** The saved price, or null; asks for a new one when it's missing or old. */
@@ -134,20 +135,20 @@ public final class PriceTooltips {
         return hover.replaceAll("§.", "").trim();
     }
 
-    static List<Component> describe(JsonObject p, int count) {
+    static List<Component> describe(JsonObject p, int count, DoublePrices shown) {
         List<Component> out = new java.util.ArrayList<>();
         out.add(Component.literal("SkyCapital").withStyle(ChatFormatting.GOLD));
         if (p.has("bazaar")) {
             JsonObject b = p.getAsJsonObject("bazaar");
             double buy = num(b, "instaBuy");
             double sell = num(b, "instaSell");
-            if (buy > 0) out.add(row("Insta-buy", Fmt.coins(buy) + (count > 1 ? "  (×" + count + ": " + Fmt.coins(buy * count) + ")" : "")));
-            if (sell > 0) out.add(row("Insta-sell", Fmt.coins(sell) + (count > 1 ? "  (×" + count + ": " + Fmt.coins(sell * count) + ")" : "")));
+            if (buy > 0 && !shown.instaBuy()) out.add(row("Insta-buy", Fmt.coins(buy) + (count > 1 ? "  (×" + count + ": " + Fmt.coins(buy * count) + ")" : "")));
+            if (sell > 0 && !shown.instaSell()) out.add(row("Insta-sell", Fmt.coins(sell) + (count > 1 ? "  (×" + count + ": " + Fmt.coins(sell * count) + ")" : "")));
         }
         if (p.has("ah")) {
             JsonObject a = p.getAsJsonObject("ah");
             double bin = num(a, "lowestBin");
-            if (bin > 0) out.add(row("Lowest BIN", Fmt.coins(bin)));
+            if (bin > 0 && !shown.lowestBin()) out.add(row("Lowest BIN", Fmt.coins(bin)));
             double fair = num(a, "fairValue");
             if (fair > 0) out.add(row("Fair value", Fmt.coins(fair)));
             double perDay = num(a, "perDay");

@@ -21,6 +21,8 @@ public final class BazaarLines {
         "You don't have enough inventory space",
     };
 
+    private static final Pattern FILLED = Pattern.compile("^\\[Bazaar\\] Your (?:Buy Order|Sell Offer) for .+ was filled!");
+
     /** Hypixel's own Auction House notices, matched whole so nothing else slips through. */
     private static final Pattern[] AUCTION = {
         Pattern.compile("^You purchased .{1,100} for [\\d,.]+ coins!( \\((?:×|x)?\\d+\\))?$"),
@@ -50,6 +52,11 @@ public final class BazaarLines {
             if (body.startsWith(noise)) return null;
         }
         return clean;
+    }
+
+    /** True for "Your Buy Order for 64x Coal was filled!" and the sell offer one (a line from tradeLine). */
+    public static boolean isOrderFilled(String line) {
+        return FILLED.matcher(line).find();
     }
 
     /** True for Hypixel's servers (mc.hypixel.net, alpha.hypixel.net, ...). */
