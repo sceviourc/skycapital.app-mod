@@ -33,10 +33,14 @@ public final class ModConfig {
     public boolean hudAuction = true;
     /** In-game outbid alerts. */
     public boolean alerts = true;
+    /** A short sound when a Bazaar order is beaten or filled. */
+    public boolean alertSounds = true;
     /** "Flip logged" chat line when an Auction House flip sells. */
     public boolean flipMessages = true;
     /** SkyCapital prices under item tooltips. */
     public boolean tooltips = true;
+    /** Leave out Bazaar and lowest BIN lines when another mod already shows them on the same item. */
+    public boolean hideDoublePrices = true;
     /** True once the one-time "link your account" welcome was shown. */
     public boolean welcomed = false;
     /** Tell the player in chat when a newer mod version is out (once per launch). */

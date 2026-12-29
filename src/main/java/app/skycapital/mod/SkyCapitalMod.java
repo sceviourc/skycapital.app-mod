@@ -24,6 +24,7 @@ import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.resources.Identifier;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
@@ -60,6 +61,9 @@ public final class SkyCapitalMod implements ClientModInitializer {
     /** A screen to open on the next tick (a command runs while chat is still closing). */
     private net.minecraft.client.gui.screens.Screen openNext = null;
     private PriceTooltips tooltips;
+    private AlertSounds sounds;
+    /** After other mods, so their price lines are already on the tooltip. */
+    private static final Identifier LATE = Identifier.fromNamespaceAndPath(MOD_ID, "late");
 
     private static SkyCapitalMod INSTANCE;
     private UpdateCheck updateCheck;
@@ -87,15 +91,18 @@ public final class SkyCapitalMod implements ClientModInitializer {
         hud = new SessionHud(config, uploader);
         updateCheck = new UpdateCheck(version);
         orderScreen = new OrderScreenReader(config, uploader);
+        sounds = new AlertSounds(config);
         alerts = new AlertPoller(config, uploader, (kind, message) -> Minecraft.getInstance().execute(() -> {
             Minecraft m = Minecraft.getInstance();
             if (m.player == null) return;
+            if ("outbid".equals(kind)) sounds.outbid();
             ChatFormatting tag = "outbid".equals(kind) ? ChatFormatting.RED : ChatFormatting.GREEN;
             m.player.sendSystemMessage(prefix().append(Component.literal("outbid".equals(kind) ? "Outbid " : "").withStyle(tag))
                 .append(Component.literal(message.startsWith("Outbid ") ? message.substring(7) : message).withStyle(ChatFormatting.WHITE)));
         }));
         tooltips = new PriceTooltips(config, uploader, SkyCapitalMod::onHypixel);
-        ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> tooltips.onTooltip(stack, lines));
+        ItemTooltipCallback.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, LATE);
+        ItemTooltipCallback.EVENT.register(LATE, (stack, context, flag, lines) -> tooltips.onTooltip(stack, lines));
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "session"), Version.hudElement(hud::draw));
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
             if (onHypixel()) hud.join();
@@ -114,20 +121,12 @@ public final class SkyCapitalMod implements ClientModInitializer {
             if (config.flipMessages) tell(msg, ChatFormatting.GREEN);
         }));
 
-        // GAME = server/system messages only. Player chat arrives on a different event and is never read.
-        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (overlay || !onHypixel()) return;
-            String line = BazaarLines.tradeLine(message.getString());
-            if (line == null) return;
-            UUID player = Minecraft.getInstance().getUser().getProfileId();
-            long now = System.currentTimeMillis();
-            if (now / 1000 != repeatSecond) {
-                repeatSecond = now / 1000;
-                repeats.clear();
-            }
-            int n = repeats.merge(line, 1, Integer::sum) - 1;
-            uploader.add(new Uploader.Event(line, now, player == null ? null : player.toString(), n));
-            hud.poke();
+        // ALLOW_GAME = server/system messages only. Player chat arrives on a different event and is never read.
+        // It runs before other mods shorten or hide a message ("927k coins"), which GAME would get instead.
+        // Always answers true: this mod never hides a message.
+        ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
+            if (!overlay) onServerMessage(message.getString());
+            return true;
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -162,6 +161,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
                     .then(literal("ah").executes(ctx -> toggleSection(false))))
                 .then(literal("session").then(literal("reset").executes(this::resetSession)))
                 .then(literal("alerts").executes(this::toggleAlerts))
+                .then(literal("sounds").executes(this::toggleSounds))
                 .then(literal("flips").executes(this::toggleFlipMessages))
                 .then(literal("tooltips").executes(this::toggleTooltips))
                 .then(literal("import")
@@ -169,6 +169,23 @@ public final class SkyCapitalMod implements ClientModInitializer {
                     .then(literal("confirm").executes(this::confirmImport))
                     .then(literal("skip").executes(this::skipImport)))
         ));
+    }
+
+    /** One message from the server, as Hypixel sent it. */
+    private void onServerMessage(String message) {
+        if (!onHypixel()) return;
+        String line = BazaarLines.tradeLine(message);
+        if (line == null) return;
+        if (BazaarLines.isOrderFilled(line)) sounds.filled();
+        UUID player = Minecraft.getInstance().getUser().getProfileId();
+        long now = System.currentTimeMillis();
+        if (now / 1000 != repeatSecond) {
+            repeatSecond = now / 1000;
+            repeats.clear();
+        }
+        int n = repeats.merge(line, 1, Integer::sum) - 1;
+        uploader.add(new Uploader.Event(line, now, player == null ? null : player.toString(), n));
+        hud.poke();
     }
 
     private static boolean onHypixel() {
@@ -202,7 +219,7 @@ public final class SkyCapitalMod implements ClientModInitializer {
 
     private int help(CommandContext<FabricClientCommandSource> ctx) {
         tell("Tracks your Bazaar and Auction House flips on skycapital.app. Read-only: it never clicks or trades for you.", ChatFormatting.GRAY);
-        tell("/skycapital link  ·  settings  ·  networth  ·  status  ·  import  ·  hud  ·  hud move  ·  hud corner  ·  hud bazaar  ·  hud ah  ·  session reset  ·  alerts  ·  flips  ·  tooltips  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
+        tell("/skycapital link  ·  settings  ·  networth  ·  status  ·  import  ·  hud  ·  hud move  ·  hud corner  ·  hud bazaar  ·  hud ah  ·  session reset  ·  alerts  ·  sounds  ·  flips  ·  tooltips  ·  pause  ·  resume  ·  unlink", ChatFormatting.GRAY);
         return 1;
     }
 
@@ -492,6 +509,13 @@ public final class SkyCapitalMod implements ClientModInitializer {
         config.alerts = !config.alerts;
         config.save();
         tell(config.alerts ? "Outbid alerts on." : "Outbid alerts off. /skycapital alerts turns them back on.", ChatFormatting.GRAY);
+        return 1;
+    }
+
+    private int toggleSounds(CommandContext<FabricClientCommandSource> ctx) {
+        config.alertSounds = !config.alertSounds;
+        config.save();
+        tell(config.alertSounds ? "Order sounds on." : "Order sounds off. /skycapital sounds turns them back on.", ChatFormatting.GRAY);
         return 1;
     }
 

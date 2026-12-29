@@ -23,10 +23,14 @@ profit after tax).
   includes fills that happened while you were offline. It never clicks in that screen.
 - **Price tooltips:** hover an item and a few SkyCapital lines show under it: insta-buy and
   insta-sell for Bazaar items, otherwise lowest BIN, fair value and sales per day, plus what you
-  paid if the mod saw you buy it. It sends only the item's SkyBlock id and name to look up prices.
+  paid if the mod saw you buy it. When another mod (Skyblocker, Firmament) already shows Bazaar or lowest BIN
+  prices on the item, those lines are left out; "Hide double prices" in the settings screen turns that off. It sends only the item's SkyBlock id and name to look up prices.
 - **Session box:** a small in-game box with your Bazaar profit, per hour and flips since you joined. Changing islands, or a disconnect
   under 5 minutes, keeps the session going.
-- **Outbid alerts:** a chat line when someone beats your buy order or sell offer price.
+- **Outbid alerts:** a chat line and a low note when someone beats your buy order or sell offer price, and a
+  high note when an order fills. `/skycapital sounds` turns the notes off.
+- **Works next to other mods:** it reads each trade message as Hypixel sent it, before mods such as SkyHanni
+  shorten the numbers or hide the line.
 - **Past trades:** after you link, it looks in your game's `logs` folder for older Bazaar and
   Auction House trade lines and asks once whether to import them. Only those lines are sent.
 
@@ -58,6 +62,7 @@ Once per launch, when you join Hypixel, the mod asks GitHub for the newest relea
 | `/skycapital hud bazaar` / `hud ah` | Show or hide the Bazaar or Auction House part of the session box. |
 | `/skycapital session reset` | Start a new session in the box. |
 | `/skycapital alerts` | Turn outbid alerts on or off. |
+| `/skycapital sounds` | Turn the order sounds on or off. |
 | `/skycapital tooltips` | Turn the prices under item tooltips on or off. |
 | `/skycapital flips` | Turn the "Flip logged" chat line for Auction House flips on or off. |
 | `/skycapital pause` / `resume` | Stop or restart sending. Trades are kept while paused. |

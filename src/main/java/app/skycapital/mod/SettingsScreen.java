@@ -47,12 +47,14 @@ public final class SettingsScreen extends VersionScreen {
             Minecraft.getInstance().gui.setScreen(new HudEditScreen(c, SkyCapitalMod.instance().hud(), this));
         }).bounds(left, y + rowH * 3, colW, 20).build());
 
-        // Right column: messages and tracking.
+        // Right column: messages and prices.
         toggle(right, y, colW, "Outbid alerts", () -> c.alerts, v -> c.alerts = v);
-        toggle(right, y + rowH, colW, "\"Flip logged\" messages", () -> c.flipMessages, v -> c.flipMessages = v);
-        toggle(right, y + rowH * 2, colW, "Price tooltips", () -> c.tooltips, v -> c.tooltips = v);
-        toggle(right, y + rowH * 3, colW, "Check for updates", () -> c.updateCheck, v -> c.updateCheck = v);
-        toggle(right, y + rowH * 4, colW, "Pause tracking", () -> c.paused, v -> c.paused = v);
+        toggle(right, y + rowH, colW, "Order sounds", () -> c.alertSounds, v -> c.alertSounds = v);
+        toggle(right, y + rowH * 2, colW, "\"Flip logged\" messages", () -> c.flipMessages, v -> c.flipMessages = v);
+        toggle(right, y + rowH * 3, colW, "Price tooltips", () -> c.tooltips, v -> c.tooltips = v);
+        toggle(right, y + rowH * 4, colW, "Hide double prices", () -> c.hideDoublePrices, v -> c.hideDoublePrices = v);
+        toggle(left, y + rowH * 4, colW, "Check for updates", () -> c.updateCheck, v -> c.updateCheck = v);
+        toggle(left, y + rowH * 5, colW, "Pause tracking", () -> c.paused, v -> c.paused = v);
 
         int by = height - 28;
         addRenderableWidget(Button.builder(Component.literal("Open skycapital.app"),

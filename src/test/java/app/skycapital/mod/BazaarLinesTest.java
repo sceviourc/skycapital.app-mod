@@ -39,6 +39,14 @@ class BazaarLinesTest {
     }
 
     @Test
+    void knowsAFilledOrder() {
+        assertTrue(BazaarLines.isOrderFilled("[Bazaar] Your Sell Offer for 150x Agatha's Coupon was filled! [Go To Orders]"));
+        assertTrue(BazaarLines.isOrderFilled("[Bazaar] Your Buy Order for 64x Enchanted Coal was filled!"));
+        assertFalse(BazaarLines.isOrderFilled("[Bazaar] Buy Order Setup! 64x Enchanted Coal for 9,000 coins."));
+        assertFalse(BazaarLines.isOrderFilled("[Bazaar] Claimed 64x Enchanted Coal worth 9,000 coins bought for 140 each!"));
+    }
+
+    @Test
     void dropsEverythingElse() {
         assertNull(BazaarLines.tradeLine("Guild > Someone: [Bazaar] Sold 5x Coal for 3 coins!"));
         assertNull(BazaarLines.tradeLine("[Bazaar] Submitting buy order..."));
