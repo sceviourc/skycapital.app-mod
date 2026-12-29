@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -107,6 +110,37 @@ class UploaderTest {
         for (int i = 0; i < 200 && uploader.sending(); i++) Thread.sleep(10);
         assertFalse(uploader.sending());
         assertEquals(1, uploader.pendingCount());
+    }
+
+    @Test
+    void anAnswerThatStopsHalfwayDoesNotBlockSending() throws Exception {
+        try (ServerSocket stalled = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            Thread answer = new Thread(() -> {
+                try {
+                    Socket s = stalled.accept();
+                    s.getInputStream().read(new byte[8192]);
+                    s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n{".getBytes(StandardCharsets.UTF_8));
+                    s.getOutputStream().flush();
+                } catch (IOException e) {
+                    // the test is over
+                }
+            });
+            answer.setDaemon(true);
+            answer.start();
+            String working = config.apiBase;
+            config.apiBase = "http://127.0.0.1:" + stalled.getLocalPort();
+            uploader.answerTimeoutMs = 500;
+            uploader.add(event(0));
+            uploader.flush();
+            assertTrue(uploader.sending());
+            for (int i = 0; i < 500 && uploader.sending(); i++) Thread.sleep(10);
+            assertFalse(uploader.sending());
+            assertEquals(1, uploader.pendingCount());
+            config.apiBase = working;
+        }
+        uploader.answerTimeoutMs = 30_000;
+        flush();
+        assertEquals(0, uploader.pendingCount());
     }
 
     @Test

@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -48,6 +49,8 @@ public final class Uploader {
     private final List<Event> pending = new ArrayList<>();
     private final AtomicBoolean sending = new AtomicBoolean(false);
     private final String userAgent;
+    /** Longest wait for a whole answer. Changed only by tests. */
+    long answerTimeoutMs = 30_000;
     /** Called (off-thread) when the server says the link was removed. */
     private Consumer<String> onUnlinked = msg -> {};
     /** Called (off-thread) with messages the server sends back, like "Flip logged: ...". */
@@ -215,7 +218,9 @@ public final class Uploader {
     private CompletableFuture<HttpResponse<String>> send(HttpRequest.Builder req, String token) {
         try {
             if (token != null) req.header("Authorization", "Bearer " + token);
-            return http.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)).thenApply(res -> {
+            // The request's own timeout stops counting once the headers are in; this one covers the body too.
+            return http.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                .orTimeout(answerTimeoutMs, TimeUnit.MILLISECONDS).thenApply(res -> {
                 if (isUnlinked(res.statusCode(), res.body())) forgetLink(token);
                 return res;
             });
